@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useMemo } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import type { ReactNode } from "react";
 import type { EvidenceRef } from "@netpulse/contract";
 
@@ -19,13 +19,15 @@ export type Screen =
   | "diagnostics"
   | "sandbox"
   | "fleet"
-  | "compare";
+  | "compare"
+  | "settings";
 
 export type NavigationTarget =
   | { screen: "apps"; flowId: number }
   | { screen: "journey"; sessionId: number }
   | { screen: "timeline"; packetId?: number; timestamp?: number }
   | { screen: "diagnostics"; target?: string }
+  | { screen: "learn"; lessonId?: string }
   | null;
 
 export type NavigationSource =
@@ -50,18 +52,68 @@ export interface EvidenceNavigationContextValue {
 
 export const EvidenceNavigationContext = createContext<EvidenceNavigationContextValue | null>(null);
 
+const VALID_SCREENS = new Set<Screen>([
+  "dashboard",
+  "journey",
+  "timeline",
+  "monitoring",
+  "apps",
+  "security",
+  "assistant",
+  "learn",
+  "explorer",
+  "recordings",
+  "replay",
+  "export",
+  "plugins",
+  "diagnostics",
+  "sandbox",
+  "fleet",
+  "compare",
+  "settings",
+]);
+
+function readScreenFromHash(): Screen {
+  if (typeof window === "undefined") return "dashboard";
+  const raw = window.location.hash.replace(/^#\/?/, "").split("?")[0] ?? "";
+  return VALID_SCREENS.has(raw as Screen) ? (raw as Screen) : "dashboard";
+}
+
+function writeScreenToHash(screen: Screen): void {
+  if (typeof window === "undefined") return;
+  const target = `#/${screen}`;
+  if (window.location.hash !== target) {
+    window.history.pushState(null, "", target);
+  }
+}
+
 export function EvidenceNavigationProvider({ children }: { children: ReactNode }) {
-  const [screen, setScreenState] = useState<Screen>("dashboard");
+  const [screen, setScreenState] = useState<Screen>(readScreenFromHash);
   const [navigationTarget, setNavigationTargetState] = useState<NavigationTarget>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onHashChange = () => {
+      setScreenState(readScreenFromHash());
+    };
+    window.addEventListener("hashchange", onHashChange);
+    window.addEventListener("popstate", onHashChange);
+    return () => {
+      window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("popstate", onHashChange);
+    };
+  }, []);
 
   const setScreen = useCallback((newScreen: Screen) => {
     setScreenState(newScreen);
+    writeScreenToHash(newScreen);
   }, []);
 
   const setNavigationTarget = useCallback((target: NavigationTarget) => {
     setNavigationTargetState(target);
     if (target?.screen) {
       setScreenState(target.screen);
+      writeScreenToHash(target.screen);
     }
   }, []);
 
@@ -69,12 +121,15 @@ export function EvidenceNavigationProvider({ children }: { children: ReactNode }
     if (ref.kind === "flow") {
       setNavigationTargetState({ screen: "apps", flowId: ref.id });
       setScreenState("apps");
+      writeScreenToHash("apps");
     } else if (ref.kind === "session") {
       setNavigationTargetState({ screen: "journey", sessionId: ref.id });
       setScreenState("journey");
+      writeScreenToHash("journey");
     } else if (ref.kind === "packet") {
       setNavigationTargetState({ screen: "timeline", packetId: ref.id });
       setScreenState("timeline");
+      writeScreenToHash("timeline");
     }
   }, []);
 

@@ -35,8 +35,13 @@ function rank(d: ProjectionDepth): number {
 }
 
 function initialDepth(): ProjectionDepth {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  return saved === "intermediate" || saved === "expert" ? saved : "beginner";
+  try {
+    if (typeof localStorage === "undefined") return "beginner";
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved === "intermediate" || saved === "expert" ? saved : "beginner";
+  } catch {
+    return "beginner";
+  }
 }
 
 export function DisclosureProvider({ children }: { children: ReactNode }) {
@@ -44,7 +49,13 @@ export function DisclosureProvider({ children }: { children: ReactNode }) {
 
   const setDepth = useCallback((d: ProjectionDepth) => {
     setDepthState(d);
-    localStorage.setItem(STORAGE_KEY, d);
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(STORAGE_KEY, d);
+      }
+    } catch {
+      /* Storage unavailable — keep in-memory depth */
+    }
   }, []);
 
   // Keep engine projection depth synchronized on startup and on depth changes

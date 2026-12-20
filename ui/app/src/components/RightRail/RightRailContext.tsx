@@ -72,6 +72,13 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
     if (entity) {
       setActiveTabState("context");
       setIsCollapsedState(false);
+      if (
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(max-width: 1280px)").matches
+      ) {
+        setIsMobileOpen(true);
+      }
     }
   }, []);
 
@@ -96,7 +103,11 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
       if (e.defaultPrevented) return;
 
       e.preventDefault();
-      if (window.innerWidth <= 1120) {
+      if (
+        typeof window.matchMedia === "function"
+          ? window.matchMedia("(max-width: 1280px)").matches
+          : window.innerWidth <= 1280
+      ) {
         setIsMobileOpen((prev) => !prev);
       } else {
         toggleCollapsed();

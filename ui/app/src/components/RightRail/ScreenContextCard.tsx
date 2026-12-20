@@ -157,6 +157,13 @@ export const SCREEN_CONTEXTS: Record<Screen, ScreenContextDescriptor> = {
     defaultSummary: "Side-by-side comparison of baseline and target capture sessions.",
     badge: "Diff Tool",
   },
+  settings: {
+    titleKey: "screen_titles.settings",
+    defaultTitle: "Settings",
+    summaryKey: "screen_summaries.settings",
+    defaultSummary: "Configure theme, language, disclosure depth, privacy posture, and system status.",
+    badge: "Preferences",
+  },
 };
 
 export const FALLBACK_DESCRIPTOR: ScreenContextDescriptor = {

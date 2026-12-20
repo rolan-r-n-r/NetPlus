@@ -51,10 +51,18 @@ export function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Reset capture session lineage on reconnect, restart, or interface change. */
+export type AppState = State;
+
+/** Reset capture session lineage and clear stale telemetry on reconnect, restart, or interface change. */
 export function resetSession(newSessionId?: string): void {
   state = {
     ...state,
+    feed: [],
+    monitor: null,
+    hostsHistory: [],
+    flowsHistory: [],
+    cardsHistory: [],
+    error: null,
     captureSessionId: newSessionId || `session-${Date.now()}`,
     snapshotSequence: 0,
   };
@@ -193,9 +201,14 @@ export function getSnapshot(): State {
 
 export const getState = getSnapshot;
 
-/** Subscribe a component to the whole store. */
+/** Subscribe a component to the whole store. Prefer `useStoreSelector` for targeted updates. */
 export function useStore(): State {
   return useSyncExternalStore(subscribe, getSnapshot);
+}
+
+/** Subscribe a component to a derived slice of the store to avoid unnecessary re-renders on unrelated ticks. */
+export function useStoreSelector<T>(selector: (s: State) => T): T {
+  return useSyncExternalStore(subscribe, () => selector(state));
 }
 
 // Test-only reset; not used by the app at runtime.

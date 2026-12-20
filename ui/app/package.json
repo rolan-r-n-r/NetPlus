@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run src/__tests__ --environment jsdom --globals",
+    "test": "vitest run src --environment jsdom --globals",
     "tauri": "tauri"
   },
   "dependencies": {

@@ -13,7 +13,7 @@
 
 import { useEffect } from "react";
 import type { NarrativeCard, MonitorSnapshot, ProjectionDepth } from "@netpulse/contract";
-import { query } from "../ipc";
+import { inTauri, query } from "../ipc";
 import { setSnapshotBatch, pushCards, setMonitor, setError } from "./store";
 import { useDisclosure } from "../modes/DisclosureContext";
 import { getActiveMonitorTimeRange } from "../screens/Monitoring/MonitoringPreferences";
@@ -21,12 +21,6 @@ import { getActiveMonitorTimeRange } from "../screens/Monitoring/MonitoringPrefe
 // A calm cadence — fast enough to feel live, slow enough to stay at 60 fps
 // Event deltas cover the gaps when capture is active.
 const POLL_MS = 1500;
-
-/** True when running inside the Tauri webview (vs. the plain browser preview),
- *  so we only wire native event listeners where they exist. */
-function inTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
 
 let isRefreshing = false;
 let pendingRefresh = false;
@@ -61,14 +55,20 @@ async function refresh(depth: ProjectionDepth, cancelled: () => boolean): Promis
 
     if (feedResult.status === "fulfilled" && feedResult.value.kind === "narrativeFeed") {
       cards = feedResult.value.cards;
-    } else if (feedResult.status === "rejected" && inTauri()) {
-      caughtError = String(feedResult.reason);
+    } else if (feedResult.status === "rejected") {
+      caughtError =
+        feedResult.reason instanceof Error
+          ? feedResult.reason.message
+          : String(feedResult.reason);
     }
 
     if (monitorResult.status === "fulfilled" && monitorResult.value.kind === "monitorSnapshot") {
       snapshot = monitorResult.value.snapshot;
-    } else if (monitorResult.status === "rejected" && inTauri()) {
-      caughtError = String(monitorResult.reason);
+    } else if (monitorResult.status === "rejected") {
+      caughtError =
+        monitorResult.reason instanceof Error
+          ? monitorResult.reason.message
+          : String(monitorResult.reason);
     }
 
     if (cards != null || snapshot != null) {
@@ -77,8 +77,8 @@ async function refresh(depth: ProjectionDepth, cancelled: () => boolean): Promis
       setError(caughtError);
     }
   } catch (e) {
-    if (!cancelled() && inTauri()) {
-      setError(String(e));
+    if (!cancelled()) {
+      setError(e instanceof Error ? e.message : String(e));
     }
   } finally {
     isRefreshing = false;
@@ -114,6 +114,12 @@ export function useLiveData(): void {
             else unlisten.push(u);
           });
           listen<MonitorSnapshot>("monitor-snapshot", (e) => setMonitor(e.payload)).then((u) => {
+            if (done) u();
+            else unlisten.push(u);
+          });
+          listen<{ running: boolean }>("capture-state-changed", () => {
+            triggerLiveRefresh();
+          }).then((u) => {
             if (done) u();
             else unlisten.push(u);
           });

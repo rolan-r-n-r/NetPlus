@@ -79,10 +79,15 @@ export interface BackendHealth {
 export async function checkBackendHealth(): Promise<BackendHealth | null> {
   if (inTauri()) {
     try {
-      const snap = await query({ kind: "monitorSnapshot" });
-      const isCapturing =
-        snap.kind === "monitorSnapshot" && snap.snapshot.telemetry_state === "active";
-      return { status: "ok", version: "0.1.0", capture_running: isCapturing };
+      const res = await query({ kind: "healthCheck" });
+      if (res.kind === "health") {
+        return {
+          status: res.status.status,
+          version: res.status.version,
+          capture_running: res.status.capture_running,
+        };
+      }
+      return null;
     } catch {
       return null;
     }
@@ -97,23 +102,21 @@ export async function checkBackendHealth(): Promise<BackendHealth | null> {
   }
 }
 
-/** Run a pull query against the engine. The engine matches on the
- *  `kind` discriminant and returns the corresponding {@link QueryResponse}. */
-export async function query(q: Query): Promise<QueryResponse> {
-  if (inTauri()) {
-    return invoke<QueryResponse>("query", { query: q });
-  }
-
-  const timeoutMs = timeoutForQuery(q);
+async function postJson<T>(
+  endpoint: string,
+  payload: unknown,
+  timeoutMs: number,
+  kindLabel: "Query" | "Command"
+): Promise<T> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch("/api/query", {
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(q),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
 
@@ -142,17 +145,17 @@ export async function query(q: Query): Promise<QueryResponse> {
       throw new IpcError(message, code, res.status);
     }
 
-    return (await res.json()) as QueryResponse;
+    return (await res.json()) as T;
   } catch (err: any) {
     if (err instanceof IpcError) {
       throw err;
     }
     if (err?.name === "AbortError") {
-      throw new IpcError(`Query request timed out after ${timeoutMs}ms`, "TIMEOUT");
+      throw new IpcError(`${kindLabel} request timed out after ${timeoutMs}ms`, "TIMEOUT");
     }
     if (err instanceof TypeError) {
       throw new IpcError(
-        "NetPulse backend unavailable at /api/query. Ensure netpulse-shell is running.",
+        `NetPulse backend unavailable at ${endpoint}. Ensure netpulse-shell is running.`,
         "BACKEND_UNAVAILABLE"
       );
     }
@@ -160,6 +163,15 @@ export async function query(q: Query): Promise<QueryResponse> {
   } finally {
     clearTimeout(timeoutId);
   }
+}
+
+/** Run a pull query against the engine. The engine matches on the
+ *  `kind` discriminant and returns the corresponding {@link QueryResponse}. */
+export async function query(q: Query): Promise<QueryResponse> {
+  if (inTauri()) {
+    return invoke<QueryResponse>("query", { query: q });
+  }
+  return postJson<QueryResponse>("/api/query", q, timeoutForQuery(q), "Query");
 }
 
 /** Send a control command — the only write path UI→engine.
@@ -171,63 +183,5 @@ export async function command(c: Command): Promise<CommandResult> {
   if (inTauri()) {
     return invoke<CommandResult>("command", { command: c });
   }
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), COMMAND_TIMEOUT_MS);
-  try {
-    const res = await fetch("/api/command", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(c),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      let errPayload: any;
-      try {
-        errPayload = await res.json();
-      } catch {
-        // Body is not JSON
-      }
-      const code: IpcErrorCode =
-        errPayload?.error?.code ??
-        (res.status === 415
-          ? "UNSUPPORTED_MEDIA_TYPE"
-          : res.status === 411
-          ? "LENGTH_REQUIRED"
-          : res.status === 413
-          ? "PAYLOAD_TOO_LARGE"
-          : res.status === 400
-          ? "INVALID_REQUEST"
-          : "BACKEND_ERROR");
-      const message =
-        errPayload?.error?.message ??
-        errPayload?.error ??
-        `HTTP ${res.status}: ${res.statusText}`;
-      throw new IpcError(message, code, res.status);
-    }
-
-    return (await res.json()) as CommandResult;
-  } catch (err: any) {
-    if (err instanceof IpcError) {
-      throw err;
-    }
-    if (err?.name === "AbortError") {
-      throw new IpcError(
-        `Command request timed out after ${COMMAND_TIMEOUT_MS}ms`,
-        "TIMEOUT"
-      );
-    }
-    if (err instanceof TypeError) {
-      throw new IpcError(
-        "NetPulse backend unavailable at /api/command. Ensure netpulse-shell is running.",
-        "BACKEND_UNAVAILABLE"
-      );
-    }
-    throw new IpcError(err?.message ?? String(err), "BACKEND_ERROR");
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  return postJson<CommandResult>("/api/command", c, COMMAND_TIMEOUT_MS, "Command");
 }

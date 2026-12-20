@@ -3,25 +3,22 @@ import { useTranslation } from "react-i18next";
 import { API_VERSION } from "@netpulse/contract";
 import { query } from "../../ipc";
 
+interface RegistryNode {
+  id: string;
+  name: string;
+  enabled: boolean;
+  failure_reason?: string | null;
+}
+
 export function CapabilityCard() {
   const { t } = useTranslation("common");
   const [handshake, setHandshake] = useState<{
     apiVersion: number;
     hostVersion: number;
     compatible: boolean;
-  }>({
-    apiVersion: API_VERSION,
-    hostVersion: API_VERSION,
-    compatible: true,
-  });
+  } | null>(null);
 
-  const [capabilities, setCapabilities] = useState<string[]>([
-    "Live Capture",
-    "Flow Attribution",
-    "TLS Dissection",
-    "Security Engine",
-    "Replay Engine",
-  ]);
+  const [nodes, setNodes] = useState<RegistryNode[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -37,22 +34,29 @@ export function CapabilityCard() {
         }
       })
       .catch(() => {
-        /* Keep fallback version info in preview mode */
+        /* Leave handshake null so UI shows honest unavailable state */
       });
 
     query({ kind: "getCapabilityRegistry" })
       .then((res) => {
         if (!cancelled && res.kind === "capabilityRegistry" && res.registry) {
-          const list = Array.isArray(res.registry.capabilities)
-            ? res.registry.capabilities
-            : Array.isArray(res.registry)
-            ? res.registry
-            : capabilities;
-          setCapabilities(list);
+          if (Array.isArray(res.registry.nodes)) {
+            setNodes(res.registry.nodes as RegistryNode[]);
+          } else if (Array.isArray(res.registry.capabilities)) {
+            setNodes(
+              (res.registry.capabilities as string[]).map((name) => ({
+                id: name,
+                name,
+                enabled: true,
+              }))
+            );
+          } else {
+            setNodes([]);
+          }
         }
       })
       .catch(() => {
-        /* Keep fallback capabilities in preview mode */
+        if (!cancelled) setNodes([]);
       });
 
     return () => {
@@ -60,48 +64,67 @@ export function CapabilityCard() {
     };
   }, []);
 
+  const enabledCount = nodes ? nodes.filter((n) => n.enabled).length : 0;
+
   return (
     <section className="np-rail-card np-capability-card">
       <h2 className="np-rail-card__title">{t("rail.capability_registry")}</h2>
       <ul className="np-rail-list" style={{ marginBottom: "0.5rem" }}>
         <li>
           API Version
-          <span className="np-rail-list__val">v{handshake.apiVersion}</span>
+          <span className="np-rail-list__val">v{handshake?.apiVersion ?? API_VERSION}</span>
         </li>
         <li>
           Engine Version
-          <span className="np-rail-list__val">v{handshake.hostVersion}</span>
+          <span className="np-rail-list__val">
+            {handshake ? `v${handshake.hostVersion}` : "Unavailable"}
+          </span>
         </li>
         <li>
           Status
           <span
             className="np-rail-list__val"
             style={{
-              color: handshake.compatible ? "#10b981" : "#ef4444",
+              color: handshake
+                ? handshake.compatible
+                  ? "var(--np-good)"
+                  : "var(--np-finding)"
+                : "var(--np-text-dim)",
               fontWeight: 500,
             }}
           >
-            {handshake.compatible ? "Compatible" : "Incompatible"}
+            {handshake ? (handshake.compatible ? "Compatible" : "Incompatible") : "Unavailable"}
           </span>
         </li>
       </ul>
       <div
         className="np-rail-card__title"
-        style={{ fontSize: "0.75rem", marginBottom: "0.4rem", textTransform: "uppercase" }}
+        style={{ fontSize: "var(--np-fs-xs)", marginBottom: "0.4rem", textTransform: "uppercase" }}
       >
-        Capabilities ({capabilities.length})
+        Capabilities ({nodes ? enabledCount : "—"})
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
-        {capabilities.map((cap, i) => (
-          <span
-            key={i}
-            className="np-evidence np-evidence--static"
-            style={{ fontSize: "0.7rem", padding: "0.15rem 0.4rem" }}
-          >
-            {cap}
-          </span>
-        ))}
-      </div>
+      {nodes && nodes.length > 0 ? (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3rem" }}>
+          {nodes.map((cap) => (
+            <span
+              key={cap.id}
+              className="np-evidence np-evidence--static"
+              title={cap.failure_reason ?? (cap.enabled ? "Enabled" : "Unavailable")}
+              style={{
+                fontSize: "var(--np-fs-2xs)",
+                padding: "0.15rem 0.4rem",
+                opacity: cap.enabled ? 1 : 0.6,
+              }}
+            >
+              {cap.enabled ? cap.name : `${cap.name} (off)`}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p style={{ margin: 0, fontSize: "var(--np-fs-xs)", color: "var(--np-text-mute)" }}>
+          {nodes === null ? "Loading capabilities…" : "No capability data reported."}
+        </p>
+      )}
     </section>
   );
 }
