@@ -106,14 +106,21 @@ impl Correlator {
     pub fn ingest_snapshot(&mut self, at: u64, owners: &[SocketOwner]) {
         self.latest_snapshot_at = self.latest_snapshot_at.max(at);
         for o in owners {
-            self.cache.insert(
-                o.tuple,
-                CachedMapping {
-                    pid: o.pid,
-                    start_mono_nanos: o.start_mono_nanos,
-                    observed_at: at,
-                },
-            );
+            // Never let a stale snapshot overwrite a newer observation for the same 5-tuple.
+            let should_insert = match self.cache.get(&o.tuple) {
+                Some(existing) => at >= existing.observed_at,
+                None => true,
+            };
+            if should_insert {
+                self.cache.insert(
+                    o.tuple,
+                    CachedMapping {
+                        pid: o.pid,
+                        start_mono_nanos: o.start_mono_nanos,
+                        observed_at: at,
+                    },
+                );
+            }
         }
         // Hard ceiling. Expired mappings are useless (see `evict_expired`), so
         // prune them first; if a single snapshot still exceeds the cap we drop
@@ -127,8 +134,10 @@ impl Correlator {
                     .iter()
                     .map(|(tuple, m)| (m.observed_at, *tuple))
                     .collect();
-                by_age.sort_by_key(|(observed_at, _)| *observed_at);
                 let excess = self.cache.len() - MAX_CACHED_MAPPINGS;
+                if excess > 0 && excess < by_age.len() {
+                    by_age.select_nth_unstable_by_key(excess - 1, |(observed_at, _)| *observed_at);
+                }
                 for (_, tuple) in by_age.into_iter().take(excess) {
                     self.cache.remove(&tuple);
                 }
@@ -146,22 +155,19 @@ impl Correlator {
     /// - **Unknown** when no mapping fits, e.g. a flow too brief to ever appear
     ///   in a snapshot. Never a guessed PID.
     pub fn attribute(&self, tuple: &FiveTuple, flow_start: u64) -> Attribution {
-        // 1. Generate Candidate Socket Keys preserving address family
+        // 1. Stack-allocated candidate socket keys preserving address family (zero heap allocations).
+        #[derive(Clone, Copy)]
         struct Candidate {
             tuple: FiveTuple,
             rank: CandidateRank,
         }
 
-        let mut candidates = Vec::with_capacity(6);
-
-        // Direct Exact Match
-        candidates.push(Candidate {
+        let mut candidates: [Option<Candidate>; 6] = [None; 6];
+        candidates[0] = Some(Candidate {
             tuple: *tuple,
             rank: CandidateRank::DirectExact,
         });
-
-        // Reversed Exact Match
-        candidates.push(Candidate {
+        candidates[1] = Some(Candidate {
             tuple: FiveTuple::new(
                 tuple.dst_ip,
                 tuple.dst_port,
@@ -172,53 +178,50 @@ impl Correlator {
             rank: CandidateRank::ReversedExact,
         });
 
-        // UDP Local & Wildcard Listeners (preserves address family strictly)
-        if tuple.l4 == L4Proto::Udp {
-            // Source Endpoint Candidates:
-            candidates.push(Candidate {
-                tuple: FiveTuple::new(tuple.src_ip, tuple.src_port, tuple.src_ip, 0, L4Proto::Udp),
-                rank: CandidateRank::SpecificUdp,
-            });
+        let cand_len = if tuple.l4 == L4Proto::Udp {
             let wildcard_src = match tuple.src_ip {
                 IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
                 IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
             };
-            candidates.push(Candidate {
-                tuple: FiveTuple::new(wildcard_src, tuple.src_port, wildcard_src, 0, L4Proto::Udp),
-                rank: CandidateRank::WildcardUdp,
-            });
-
-            // Destination Endpoint Candidates:
-            candidates.push(Candidate {
-                tuple: FiveTuple::new(tuple.dst_ip, tuple.dst_port, tuple.dst_ip, 0, L4Proto::Udp),
-                rank: CandidateRank::SpecificUdp,
-            });
             let wildcard_dst = match tuple.dst_ip {
                 IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
                 IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
             };
-            candidates.push(Candidate {
+            candidates[2] = Some(Candidate {
+                tuple: FiveTuple::new(tuple.src_ip, tuple.src_port, tuple.src_ip, 0, L4Proto::Udp),
+                rank: CandidateRank::SpecificUdp,
+            });
+            candidates[3] = Some(Candidate {
+                tuple: FiveTuple::new(wildcard_src, tuple.src_port, wildcard_src, 0, L4Proto::Udp),
+                rank: CandidateRank::WildcardUdp,
+            });
+            candidates[4] = Some(Candidate {
+                tuple: FiveTuple::new(tuple.dst_ip, tuple.dst_port, tuple.dst_ip, 0, L4Proto::Udp),
+                rank: CandidateRank::SpecificUdp,
+            });
+            candidates[5] = Some(Candidate {
                 tuple: FiveTuple::new(wildcard_dst, tuple.dst_port, wildcard_dst, 0, L4Proto::Udp),
                 rank: CandidateRank::WildcardUdp,
             });
-        }
+            6
+        } else {
+            2
+        };
 
-        // 2. Temporal Validity Filtering
-        struct ValidMatch {
-            rank: CandidateRank,
-            pid: u64,
-            start_mono_nanos: u64,
-            confidence: AttributionConfidence,
-        }
+        // 2. Temporal Validity Filtering & highest-rank ambiguity guard (stack-only).
+        let mut best_rank: Option<CandidateRank> = None;
+        let mut best_pid: u64 = 0;
+        let mut best_start: u64 = 0;
+        let mut best_conf = AttributionConfidence::Unknown;
+        let mut ambiguous = false;
 
-        let mut valid_matches = Vec::new();
-        for cand in candidates {
+        for cand in candidates[..cand_len].iter().flatten() {
             let Some(m) = self.cache.get(&cand.tuple) else {
                 continue;
             };
 
             let valid_from = m.observed_at.saturating_sub(RETRO_MATCH_NANOS);
-            let valid_to = m.observed_at + MAPPING_VALIDITY_NANOS;
+            let valid_to = m.observed_at.saturating_add(MAPPING_VALIDITY_NANOS);
 
             if flow_start >= valid_from && flow_start < valid_to {
                 let is_direct_window = flow_start >= m.observed_at;
@@ -235,40 +238,39 @@ impl Correlator {
                     CandidateRank::WildcardUdp => AttributionConfidence::Low,
                 };
 
-                valid_matches.push(ValidMatch {
-                    rank: cand.rank,
-                    pid: m.pid,
-                    start_mono_nanos: m.start_mono_nanos,
-                    confidence,
-                });
+                match best_rank {
+                    None => {
+                        best_rank = Some(cand.rank);
+                        best_pid = m.pid;
+                        best_start = m.start_mono_nanos;
+                        best_conf = confidence;
+                        ambiguous = false;
+                    }
+                    Some(prev_rank) if cand.rank > prev_rank => {
+                        best_rank = Some(cand.rank);
+                        best_pid = m.pid;
+                        best_start = m.start_mono_nanos;
+                        best_conf = confidence;
+                        ambiguous = false;
+                    }
+                    Some(prev_rank) if cand.rank == prev_rank => {
+                        if m.pid != best_pid || m.start_mono_nanos != best_start {
+                            ambiguous = true;
+                        }
+                    }
+                    Some(_) => {}
+                }
             }
         }
 
-        if valid_matches.is_empty() {
-            return Attribution::unknown();
-        }
-
-        // 3. Rank Valid Candidates by Specificity (DirectExact > ReversedExact > SpecificUdp > WildcardUdp)
-        let max_rank = valid_matches.iter().map(|m| m.rank).max().unwrap();
-        let top_candidates: Vec<&ValidMatch> = valid_matches
-            .iter()
-            .filter(|m| m.rank == max_rank)
-            .collect();
-
-        // 4. Ambiguity Guard: Evaluated strictly among candidates at the same highest specificity rank
-        let first = top_candidates[0];
-        let all_agree = top_candidates
-            .iter()
-            .all(|c| c.pid == first.pid && c.start_mono_nanos == first.start_mono_nanos);
-
-        if !all_agree {
+        if best_rank.is_none() || ambiguous {
             return Attribution::unknown();
         }
 
         Attribution {
-            pid: Some(first.pid),
-            start_mono_nanos: first.start_mono_nanos,
-            confidence: first.confidence,
+            pid: Some(best_pid),
+            start_mono_nanos: best_start,
+            confidence: best_conf,
         }
     }
 
@@ -286,7 +288,7 @@ impl Correlator {
     pub fn evict_expired(&mut self, now: u64) -> usize {
         let before = self.cache.len();
         self.cache
-            .retain(|_, m| m.observed_at + MAPPING_VALIDITY_NANOS > now);
+            .retain(|_, m| m.observed_at.saturating_add(MAPPING_VALIDITY_NANOS) > now);
         before - self.cache.len()
     }
 
@@ -651,5 +653,24 @@ mod tests {
             a.pid, None,
             "IPv6 traffic must not resolve against IPv4 socket keys"
         );
+    }
+
+    #[test]
+    fn stale_snapshot_does_not_overwrite_newer_mapping() {
+        let mut c = Correlator::new();
+        c.ingest_snapshot(5_000_000_000, &[owner(50020, 200, 500)]);
+        c.ingest_snapshot(2_000_000_000, &[owner(50020, 100, 100)]);
+        let a = c.attribute(&tuple(50020), 5_000_000_000);
+        assert_eq!(a.pid, Some(200));
+        assert_eq!(a.start_mono_nanos, 500);
+    }
+
+    #[test]
+    fn u64_max_timestamp_never_overflows() {
+        let mut c = Correlator::new();
+        c.ingest_snapshot(u64::MAX - 10, &[owner(50021, 7, 1)]);
+        let a = c.attribute(&tuple(50021), u64::MAX - 5);
+        assert_eq!(a.pid, Some(7));
+        let _ = c.evict_expired(u64::MAX);
     }
 }

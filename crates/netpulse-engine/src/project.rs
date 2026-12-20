@@ -60,6 +60,7 @@ pub fn card_dto(card: &NarrativeCard, depth: Depth) -> NarrativeCardDto {
         protocol: card.protocol.clone(),
         evidence: card.evidence().iter().map(evidence_dto).collect(),
         at_mono_nanos: card.at_mono_nanos,
+        at_wall_ms: None,
     }
 }
 
@@ -506,6 +507,10 @@ fn finding_kind_dto(k: FindingKind) -> FindingKindDto {
         FindingKind::DnsAnomaly => FindingKindDto::DnsAnomaly,
         FindingKind::ConnectionStorm => FindingKindDto::ConnectionStorm,
         FindingKind::BandwidthAnomaly => FindingKindDto::BandwidthAnomaly,
+        FindingKind::MlFeatureAnomaly => FindingKindDto::MlFeatureAnomaly,
+        FindingKind::ThreatIntelMatch => FindingKindDto::ThreatIntelMatch,
+        FindingKind::AppProfileBreach => FindingKindDto::AppProfileBreach,
+        FindingKind::BehavioralChain => FindingKindDto::BehavioralChain,
         // A future kind maps to the closest honest bucket rather than dropping.
         _ => FindingKindDto::UnexpectedEgress,
     }
@@ -516,7 +521,15 @@ fn finding_kind_dto(k: FindingKind) -> FindingKindDto {
 /// alternatives and evidence; the `technical` detail line is disclosed only at
 /// Intermediate+, exactly like a journey stage's detail.
 pub fn security_finding_dto(f: &SecurityFinding, depth: Depth) -> SecurityFindingDto {
+    let evidence: Vec<EvidenceRefDto> = f.evidence.iter().map(evidence_dto).collect();
+    let stable_id = evidence.first().map(|ev| match ev {
+        EvidenceRefDto::Packet(id) => format!("{:?}-packet-{id}", f.kind),
+        EvidenceRefDto::Flow(id) => format!("{:?}-flow-{id}", f.kind),
+        EvidenceRefDto::Session(id) => format!("{:?}-session-{id}", f.kind),
+        _ => format!("{:?}", f.kind),
+    });
     SecurityFindingDto {
+        id: stable_id,
         kind: finding_kind_dto(f.kind),
         category: finding_category_dto(f.kind.category()),
         title: f.kind.title().to_string(),
@@ -537,12 +550,13 @@ pub fn security_finding_dto(f: &SecurityFinding, depth: Depth) -> SecurityFindin
             .map(|s| s.to_string())
             .collect(),
         suggested_action: f.kind.suggested_action().to_string(),
-        evidence: f.evidence.iter().map(evidence_dto).collect(),
+        evidence,
         corroboration: f
             .contributing
             .iter()
             .map(|k| finding_kind_dto(*k))
             .collect(),
+        at_mono_nanos: None,
     }
 }
 
@@ -586,6 +600,8 @@ pub fn recording_summary_dto(
         id,
         from_mono_nanos: m.from_mono_nanos,
         to_mono_nanos: m.to_mono_nanos,
+        from_wall_ms: None,
+        to_wall_ms: None,
         frame_count: m.frame_count,
         api_version: m.api_version,
         version_pins: VersionPinsDto {
@@ -813,5 +829,55 @@ mod tests {
         assert_eq!(cs.buffer_capacity, 1000);
         assert_eq!(cs.dropped, 5);
         assert_eq!(cs.shed_stage, ShedStageDto::PayloadsOff);
+    }
+
+    #[test]
+    fn finding_kind_dto_is_lossless_for_all_variants() {
+        let cases = [
+            (
+                FindingKind::UnexpectedEgress,
+                FindingKindDto::UnexpectedEgress,
+            ),
+            (FindingKind::Beaconing, FindingKindDto::Beaconing),
+            (FindingKind::PortScan, FindingKindDto::PortScan),
+            (FindingKind::DnsAnomaly, FindingKindDto::DnsAnomaly),
+            (
+                FindingKind::ConnectionStorm,
+                FindingKindDto::ConnectionStorm,
+            ),
+            (
+                FindingKind::BandwidthAnomaly,
+                FindingKindDto::BandwidthAnomaly,
+            ),
+            (
+                FindingKind::MlFeatureAnomaly,
+                FindingKindDto::MlFeatureAnomaly,
+            ),
+            (
+                FindingKind::ThreatIntelMatch,
+                FindingKindDto::ThreatIntelMatch,
+            ),
+            (
+                FindingKind::AppProfileBreach,
+                FindingKindDto::AppProfileBreach,
+            ),
+            (
+                FindingKind::BehavioralChain,
+                FindingKindDto::BehavioralChain,
+            ),
+        ];
+        for (domain_kind, expected_dto) in cases {
+            assert_eq!(finding_kind_dto(domain_kind), expected_dto);
+        }
+        let finding = SecurityFinding::observe(
+            FindingKind::ThreatIntelMatch,
+            0.75,
+            "Matched local indicator",
+            vec![EvidenceRef::Flow(7)],
+        )
+        .unwrap();
+        let dto = security_finding_dto(&finding, Depth::Beginner);
+        assert_eq!(dto.kind, FindingKindDto::ThreatIntelMatch);
+        assert_eq!(dto.id.as_deref(), Some("ThreatIntelMatch-flow-7"));
     }
 }

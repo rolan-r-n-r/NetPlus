@@ -270,10 +270,9 @@ pub fn diagnose(
         let median = median_rtt(&rtts);
         // One host far above the median, with the rest fine → that server.
         if let Some(&(i, worst)) = rtts.iter().max_by_key(|(_, r)| *r) {
-            let others_ok = rtts
-                .iter()
-                .filter(|(j, _)| *j != i)
-                .all(|(_, r)| *r < thresh::HIGH_RTT_NANOS || *r * thresh::DISTANT_FACTOR < worst);
+            let others_ok = rtts.iter().filter(|(j, _)| *j != i).all(|(_, r)| {
+                *r < thresh::HIGH_RTT_NANOS || r.saturating_mul(thresh::DISTANT_FACTOR) < worst
+            });
             if worst >= thresh::HIGH_RTT_NANOS
                 && worst >= median.saturating_mul(thresh::DISTANT_FACTOR)
                 && others_ok
@@ -304,7 +303,7 @@ pub fn diagnose(
     let total_bytes: u64 = flows.iter().map(|f| f.stats.bytes).sum();
     let heavy = flows
         .iter()
-        .any(|f| f.stats.bytes * 2 >= total_bytes && total_bytes > 0);
+        .any(|f| total_bytes > 0 && f.stats.bytes.saturating_mul(2) >= total_bytes);
     if loss.network_loss_indicators > 0 && heavy && lossy_hosts < thresh::MANY_HOSTS {
         out.push(Diagnosis {
             cause: Cause::Congestion,
@@ -329,7 +328,12 @@ pub fn diagnose(
 fn median_rtt(rtts: &[(usize, u64)]) -> u64 {
     let mut vals: Vec<u64> = rtts.iter().map(|(_, r)| *r).collect();
     vals.sort_unstable();
-    vals[vals.len() / 2]
+    let mid = vals.len() / 2;
+    if vals.len().is_multiple_of(2) && mid > 0 {
+        vals[mid - 1] / 2 + vals[mid] / 2 + ((vals[mid - 1] % 2 + vals[mid] % 2) / 2)
+    } else {
+        vals[mid]
+    }
 }
 
 fn distinct_lossy_hosts(flows: &[&Flow]) -> usize {
@@ -885,11 +889,20 @@ pub struct MonitorSnapshot {
     pub telemetry_state: TelemetryStateDto,
 }
 
+fn is_local_ip(ip: &IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => {
+            v6.is_loopback() || v6.is_unicast_link_local() || (v6.segments()[0] & 0xfe00 == 0xfc00)
+        }
+    }
+}
+
 /// Classify an IP address into an endpoint category.
 pub fn classify_endpoint(ip: &IpAddr) -> EndpointClassificationDto {
     match ip {
         IpAddr::V4(v4) => {
-            if v4.is_loopback() || v4.is_private() || v4.is_link_local() {
+            if is_local_ip(ip) {
                 EndpointClassificationDto::LocalSubnet
             } else if v4.is_multicast() || v4.is_broadcast() {
                 EndpointClassificationDto::Multicast
@@ -898,7 +911,7 @@ pub fn classify_endpoint(ip: &IpAddr) -> EndpointClassificationDto {
             }
         }
         IpAddr::V6(v6) => {
-            if v6.is_loopback() || v6.is_unicast_link_local() {
+            if is_local_ip(ip) {
                 EndpointClassificationDto::LocalSubnet
             } else if v6.is_multicast() {
                 EndpointClassificationDto::Multicast
@@ -959,6 +972,16 @@ pub fn aggregate_processes(
     correlator: Option<&crate::attribution::Correlator>,
     sockets: Option<&(dyn netpulse_core::SocketTableSource + Send + Sync)>,
 ) -> Vec<ProcessMetricDto> {
+    let mut proc_cache: HashMap<u64, Option<netpulse_core::Process>> = HashMap::new();
+    aggregate_processes_cached(flows, correlator, sockets, &mut proc_cache)
+}
+
+fn aggregate_processes_cached(
+    flows: &[&Flow],
+    correlator: Option<&crate::attribution::Correlator>,
+    sockets: Option<&(dyn netpulse_core::SocketTableSource + Send + Sync)>,
+    proc_cache: &mut HashMap<u64, Option<netpulse_core::Process>>,
+) -> Vec<ProcessMetricDto> {
     if flows.is_empty() {
         return Vec::new();
     }
@@ -973,10 +996,10 @@ pub fn aggregate_processes(
         cpu_percent: Option<f32>,
         memory_bytes: Option<u64>,
         flow_ids: Vec<u64>,
+        seen_ids: std::collections::HashSet<u64>,
     }
 
     let mut map: HashMap<(Option<u64>, String), Agg> = HashMap::new();
-    let mut proc_cache: HashMap<u64, Option<netpulse_core::Process>> = HashMap::new();
 
     for flow in flows {
         let pid_opt = attributed_pid(correlator, flow);
@@ -1013,11 +1036,12 @@ pub fn aggregate_processes(
             cpu_percent,
             memory_bytes,
             flow_ids: Vec::new(),
+            seen_ids: std::collections::HashSet::new(),
         });
         entry.bytes = entry.bytes.saturating_add(flow.stats.bytes);
         entry.packets = entry.packets.saturating_add(flow.stats.packets);
         entry.flows = entry.flows.saturating_add(1);
-        if !entry.flow_ids.contains(&flow.id) {
+        if entry.seen_ids.insert(flow.id) {
             entry.flow_ids.push(flow.id);
         }
     }
@@ -1049,6 +1073,17 @@ pub fn aggregate_lineage(
     correlator: Option<&crate::attribution::Correlator>,
     sockets: Option<&(dyn netpulse_core::SocketTableSource + Send + Sync)>,
 ) -> Vec<FlowLineageDto> {
+    let mut proc_cache: HashMap<u64, Option<netpulse_core::Process>> = HashMap::new();
+    aggregate_lineage_cached(flows, names, correlator, sockets, &mut proc_cache)
+}
+
+fn aggregate_lineage_cached(
+    flows: &[&Flow],
+    names: &NameMap,
+    correlator: Option<&crate::attribution::Correlator>,
+    sockets: Option<&(dyn netpulse_core::SocketTableSource + Send + Sync)>,
+    proc_cache: &mut HashMap<u64, Option<netpulse_core::Process>>,
+) -> Vec<FlowLineageDto> {
     if flows.is_empty() {
         return Vec::new();
     }
@@ -1067,14 +1102,9 @@ pub fn aggregate_lineage(
     }
 
     let mut map: HashMap<(String, String, String, Option<u64>), LineageAgg> = HashMap::new();
-    let mut proc_cache: HashMap<u64, Option<netpulse_core::Process>> = HashMap::new();
 
     for flow in flows {
-        let pid_opt = correlator.and_then(|c| {
-            c.attribute(&flow.key, flow.first_ts.mono_nanos)
-                .pid
-                .or_else(|| c.attribute(&flow.key, flow.last_ts.mono_nanos).pid)
-        });
+        let pid_opt = attributed_pid(correlator, flow);
         let (pid, process_name) = if let Some(pid) = pid_opt {
             let proc_info = proc_cache
                 .entry(pid)
@@ -1106,18 +1136,21 @@ pub fn aggregate_lineage(
             other => format!("{other:?}"),
         };
 
-        let direction = match flow.key.src_ip {
-            IpAddr::V4(v4) if v4.is_private() || v4.is_loopback() => match dst_ip {
-                IpAddr::V4(dst_v4) if dst_v4.is_private() || dst_v4.is_loopback() => "local",
-                _ => "outbound",
-            },
-            _ => "inbound",
+        let direction = if is_local_ip(&flow.key.src_ip) {
+            if is_local_ip(&dst_ip) {
+                "local"
+            } else {
+                "outbound"
+            }
+        } else {
+            "inbound"
         };
 
-        let classification = if dst_name.contains("cloudflare")
-            || dst_name.contains("akamai")
-            || dst_name.contains("fastly")
-            || dst_name.contains("cloudfront")
+        let dst_lower = dst_name.to_ascii_lowercase();
+        let classification = if dst_lower.contains("cloudflare")
+            || dst_lower.contains("akamai")
+            || dst_lower.contains("fastly")
+            || dst_lower.contains("cloudfront")
         {
             EndpointClassificationDto::CdnEdge
         } else {
@@ -1183,22 +1216,35 @@ pub fn bucket_throughput_series(
     let mut egress_bytes = [0u64; NUM_BUCKETS];
 
     for flow in flows {
-        let ts = flow.first_ts.mono_nanos;
-        if ts < from_mono_nanos || ts >= to_mono_nanos {
+        let start = flow.first_ts.mono_nanos;
+        let end = flow.last_ts.mono_nanos.max(start);
+        if end < from_mono_nanos || start >= to_mono_nanos {
             continue;
         }
-        let offset = ts - from_mono_nanos;
-        let idx = ((offset / bucket_duration_nanos) as usize).min(NUM_BUCKETS - 1);
-
-        let is_inbound = match flow.key.src_ip {
-            IpAddr::V4(v4) => !v4.is_private() && !v4.is_loopback(),
-            IpAddr::V6(v6) => !v6.is_loopback() && !v6.is_unicast_link_local(),
+        let is_inbound = !is_local_ip(&flow.key.src_ip);
+        let target = if is_inbound {
+            &mut ingress_bytes
+        } else {
+            &mut egress_bytes
         };
 
-        if is_inbound {
-            ingress_bytes[idx] = ingress_bytes[idx].saturating_add(flow.stats.bytes);
+        let clamped_start = start.max(from_mono_nanos);
+        let clamped_end = end.min(to_mono_nanos.saturating_sub(1));
+        let start_idx = (((clamped_start - from_mono_nanos) / bucket_duration_nanos) as usize)
+            .min(NUM_BUCKETS - 1);
+        let end_idx = (((clamped_end - from_mono_nanos) / bucket_duration_nanos) as usize)
+            .min(NUM_BUCKETS - 1);
+
+        if start_idx == end_idx {
+            target[start_idx] = target[start_idx].saturating_add(flow.stats.bytes);
         } else {
-            egress_bytes[idx] = egress_bytes[idx].saturating_add(flow.stats.bytes);
+            let span_buckets = (end_idx - start_idx + 1) as u64;
+            let share = flow.stats.bytes / span_buckets;
+            let rem = flow.stats.bytes % span_buckets;
+            for (offset, slot) in target[start_idx..=end_idx].iter_mut().enumerate() {
+                let extra = if offset == 0 { rem } else { 0 };
+                *slot = slot.saturating_add(share.saturating_add(extra));
+            }
         }
     }
 
@@ -1210,6 +1256,7 @@ pub fn bucket_throughput_series(
 
         samples.push(ThroughputSampleDto {
             timestamp_mono_nanos: bucket_ts,
+            timestamp_wall_ms: None,
             ingress_rate_bytes_sec: ingress_rate,
             egress_rate_bytes_sec: egress_rate,
         });
@@ -1361,8 +1408,9 @@ pub fn snapshot_window(
         dns_setup_gap_nanos,
         names,
     );
-    let processes = aggregate_processes(flows, correlator, sockets);
-    let lineage = aggregate_lineage(flows, names, correlator, sockets);
+    let mut proc_cache: HashMap<u64, Option<netpulse_core::Process>> = HashMap::new();
+    let processes = aggregate_processes_cached(flows, correlator, sockets, &mut proc_cache);
+    let lineage = aggregate_lineage_cached(flows, names, correlator, sockets, &mut proc_cache);
     let subsystems = evaluate_subsystems(
         flows,
         capture_stats.as_ref(),

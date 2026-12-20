@@ -88,13 +88,19 @@ impl Sanitizer {
             v.push("IP coarsening: addresses reduced to network labels".to_string());
         }
         if self.redact_names {
-            v.push("name redaction: sensitive hostnames stripped".to_string());
+            v.push("name redaction: hostnames omitted from structured export".to_string());
         }
         if self.scrub_fields {
-            v.push("field scrubbing: auth tokens/cookies removed".to_string());
+            v.push(
+                "field scrubbing: HTTP headers/auth tokens/cookies omitted from structured export"
+                    .to_string(),
+            );
         }
         if self.pseudonymize {
-            v.push("pseudonymization: identities mapped to stable tokens".to_string());
+            v.push(
+                "pseudonymization: requested (not yet applied to structured export fields)"
+                    .to_string(),
+            );
         }
         v
     }
@@ -186,7 +192,19 @@ pub fn preview(
     let flows = select_flows(store, selection);
     let sessions = match *selection {
         Selection::Session(id) => store.session(id).is_some() as u32,
-        _ => store.session_count() as u32,
+        Selection::All => store.session_count() as u32,
+        Selection::Window { .. } | Selection::Finding(_) => {
+            let flow_ids: BTreeSet<u64> = flows.iter().map(|f| f.id).collect();
+            store
+                .session_ids()
+                .into_iter()
+                .filter(|sid| {
+                    store
+                        .session(*sid)
+                        .is_some_and(|s| s.flow_ids.iter().any(|fid| flow_ids.contains(fid)))
+                })
+                .count() as u32
+        }
     };
     ExportPreview {
         format,

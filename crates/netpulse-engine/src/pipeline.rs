@@ -263,6 +263,9 @@ impl LivePipeline {
         for frame in frames {
             self.last_mono = self.last_mono.max(frame.mono_nanos);
             let decoded = decode_frame(self.link, &frame.bytes);
+            // NOTE: Keep mono/wall aligned until migration 0003 adds `start_ts_wall` on
+            // `sessions` and `ts_wall` on `proto_events`, preserving exact SQLite restart
+            // snapshot equality for all entities.
             let ts = Timestamp::new(frame.mono_nanos, frame.mono_nanos);
             if let Some(pv) = PacketView::from_decoded(ts, &decoded) {
                 self.engine.ingest(&pv);
@@ -306,8 +309,8 @@ impl LivePipeline {
             }
         }
 
-        // 4. Merge resolution table updates
-        for (ip, names) in self.engine.resolutions() {
+        // 4. Commit only newly added/updated resolution entries (O(K_dirty))
+        for (ip, names) in self.engine.snapshot_dirty_resolutions() {
             if let Err(e) = store.set_resolution(ip, names) {
                 first_error.get_or_insert(e);
             }
@@ -346,8 +349,8 @@ impl LivePipeline {
             store.insert_session_async(s).await;
         }
 
-        // 4. Merge resolution table updates
-        for (ip, names) in self.engine.resolutions() {
+        // 4. Commit only newly added/updated resolution entries (O(K_dirty))
+        for (ip, names) in self.engine.snapshot_dirty_resolutions() {
             store.set_resolution_async(ip, names).await;
         }
 
@@ -372,7 +375,7 @@ impl LivePipeline {
                 first_error.get_or_insert(e);
             }
         }
-        for (ip, names) in self.engine.resolutions() {
+        for (ip, names) in self.engine.snapshot_dirty_resolutions() {
             if let Err(e) = store.set_resolution(ip, names) {
                 first_error.get_or_insert(e);
             }
@@ -393,7 +396,7 @@ impl LivePipeline {
         for s in sessions {
             store.insert_session_async(s).await;
         }
-        for (ip, names) in self.engine.resolutions() {
+        for (ip, names) in self.engine.snapshot_dirty_resolutions() {
             store.set_resolution_async(ip, names).await;
         }
         store.auto_evict_if_needed();
@@ -506,18 +509,12 @@ pub fn monitor_window<R: CaptureRepository>(
     project::monitor_dto(&snap)
 }
 
-/// Build the presentation view from a committed store with explicit time-windowing and attribution sources.
-#[allow(clippy::too_many_arguments)]
-pub fn present_window<R: CaptureRepository>(
+/// Build only the narrative cards for a store at `depth`, avoiding the cost
+/// of computing the monitoring snapshot when only the feed is requested.
+pub fn narratives_view<R: CaptureRepository>(
     store: &CaptureStore<R>,
     depth: Depth,
-    capture_stats: CaptureStats,
-    correlator: Option<&crate::attribution::Correlator>,
-    sockets: Option<&(dyn netpulse_core::SocketTableSource + Send + Sync)>,
-    time_range: Option<netpulse_api::MonitorTimeRangeDto>,
-    from_mono_nanos: Option<u64>,
-    to_mono_nanos: Option<u64>,
-) -> PresentationView {
+) -> Vec<NarrativeCardDto> {
     let session_ids = store.session_ids();
     let mut owned: Vec<(
         Session,
@@ -542,10 +539,25 @@ pub fn present_window<R: CaptureRepository>(
             SessionView::new(s, flows.iter().collect(), events.iter().collect())
         })
         .collect();
-    let narratives = build_cards(&views)
+    build_cards(&views)
         .iter()
         .map(|c| project::card_dto(c, depth))
-        .collect();
+        .collect()
+}
+
+/// Build the presentation view from a committed store with explicit time-windowing and attribution sources.
+#[allow(clippy::too_many_arguments)]
+pub fn present_window<R: CaptureRepository>(
+    store: &CaptureStore<R>,
+    depth: Depth,
+    capture_stats: CaptureStats,
+    correlator: Option<&crate::attribution::Correlator>,
+    sockets: Option<&(dyn netpulse_core::SocketTableSource + Send + Sync)>,
+    time_range: Option<netpulse_api::MonitorTimeRangeDto>,
+    from_mono_nanos: Option<u64>,
+    to_mono_nanos: Option<u64>,
+) -> PresentationView {
+    let narratives = narratives_view(store, depth);
 
     // --- Monitoring snapshot over the window ---
     let monitor = monitor_window(
