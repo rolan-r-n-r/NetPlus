@@ -56,6 +56,8 @@ import type {
   PacketInspection,
   SessionDiff,
   FleetHost,
+  FlowDetail,
+  HealthStatus,
   ExportArtifact,
   CurriculumModule,
   LessonDetail,
@@ -96,7 +98,7 @@ export type Query =
   // Phase 5 lifecycle queries.
   | { kind: "listRecordings" }
   | { kind: "replayState" }
-  | { kind: "exportPreview"; selection: ExportSelection; format: ExportFormat }
+  | { kind: "exportPreview"; selection: ExportSelection; format: ExportFormat; level?: PayloadLevel }
   | { kind: "listPlugins" }
   | { kind: "interfaces" }
   | { kind: "handshake"; client_version: number }
@@ -111,7 +113,9 @@ export type Query =
   | { kind: "compareSessions"; session_id_a: number; session_id_b: number }
   | { kind: "listFleetHosts" }
   | { kind: "runStageProbe"; stage: DiagnosticChainStageKind; target?: string | null }
-  | { kind: "listSessions" };
+  | { kind: "listSessions" }
+  | { kind: "getFlow"; flow_id: number }
+  | { kind: "healthCheck" };
 
 export type FleetHostStatus = "Online" | "Offline" | "Degraded" | "Healthy" | "Unknown";
 
@@ -152,7 +156,9 @@ export type QueryResponse =
   | { kind: "sessionDiff"; diff: SessionDiff }
   | { kind: "fleetHosts"; hosts: FleetHost[] }
   | { kind: "stageProbeResult"; result: StageProbeResult }
-  | { kind: "sessions"; sessions: SessionSummary[] };
+  | { kind: "sessions"; sessions: SessionSummary[] }
+  | { kind: "flowDetail"; flow: FlowDetail | null }
+  | { kind: "health"; status: HealthStatus };
 
 /** The only write paths UI→engine (mirrors `netpulse_api::Command`). Observe-only:
  *  nothing here modifies network traffic. */

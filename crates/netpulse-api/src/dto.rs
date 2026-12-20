@@ -81,6 +81,8 @@ pub struct NarrativeCardDto {
     pub protocol: Option<String>,
     pub evidence: Vec<EvidenceRefDto>,
     pub at_mono_nanos: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_wall_ms: Option<u64>,
 }
 
 /// The dimension a usage breakdown decomposes along.
@@ -330,6 +332,8 @@ pub struct SubsystemStatusDto {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThroughputSampleDto {
     pub timestamp_mono_nanos: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp_wall_ms: Option<u64>,
     pub ingress_rate_bytes_sec: u64,
     pub egress_rate_bytes_sec: u64,
 }
@@ -715,6 +719,8 @@ pub enum FindingKindDto {
 /// one. `technical` is disclosed only at Intermediate+.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SecurityFindingDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub kind: FindingKindDto,
     pub category: FindingCategoryDto,
     pub title: String,
@@ -726,6 +732,8 @@ pub struct SecurityFindingDto {
     pub suggested_action: String,
     pub evidence: Vec<EvidenceRefDto>,
     pub corroboration: Vec<FindingKindDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at_mono_nanos: Option<u64>,
 }
 
 /// A node within an incident narrative timeline DTO.
@@ -812,6 +820,8 @@ pub struct SessionSummaryDto {
     pub id: u64,
     pub domain: String,
     pub start_mono_nanos: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_wall_ms: Option<u64>,
     pub flow_count: u32,
 }
 
@@ -823,6 +833,10 @@ pub struct RecordingSummaryDto {
     pub id: u64,
     pub from_mono_nanos: u64,
     pub to_mono_nanos: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_wall_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_wall_ms: Option<u64>,
     pub frame_count: u64,
     pub api_version: u32,
     pub version_pins: VersionPinsDto,
@@ -1013,6 +1027,8 @@ pub struct HealthStatusDto {
     pub status: String,
     pub uptime_secs: u64,
     pub capture_running: bool,
+    #[serde(default)]
+    pub recording_active: bool,
     pub active_flows: usize,
     pub active_sessions: usize,
     pub store_records: u64,
@@ -1053,6 +1069,7 @@ mod tests {
             protocol: Some("TLS".into()),
             evidence: vec![EvidenceRefDto::Session(1), EvidenceRefDto::Flow(2)],
             at_mono_nanos: 1_000,
+            at_wall_ms: None,
         });
         roundtrip(&MonitorSnapshotDto {
             by_protocol: BreakdownDto {
@@ -1138,6 +1155,7 @@ mod tests {
             }],
             throughput_history: vec![ThroughputSampleDto {
                 timestamp_mono_nanos: 1000,
+                timestamp_wall_ms: None,
                 ingress_rate_bytes_sec: 500,
                 egress_rate_bytes_sec: 500,
             }],
@@ -1306,6 +1324,7 @@ mod tests {
     #[test]
     fn intelligence_dtos_round_trip() {
         roundtrip(&SecurityFindingDto {
+            id: Some("beaconing-flow-10".into()),
             kind: FindingKindDto::Beaconing,
             category: FindingCategoryDto::Suspicious,
             title: "An app is contacting one server on a regular schedule".into(),
@@ -1317,6 +1336,7 @@ mod tests {
             suggested_action: "You can mark this as expected if you recognize it.".into(),
             evidence: vec![EvidenceRefDto::Flow(10), EvidenceRefDto::Flow(11)],
             corroboration: vec![FindingKindDto::UnexpectedEgress],
+            at_mono_nanos: None,
         });
         roundtrip(&AssistantAnswerDto {
             text: "203.0.113.9 moved 5.7 MB".into(),
@@ -1352,12 +1372,15 @@ mod tests {
             id: 42,
             domain: "example.com".into(),
             start_mono_nanos: 1_234_567,
+            start_wall_ms: None,
             flow_count: 5,
         });
         roundtrip(&RecordingSummaryDto {
             id: 1,
             from_mono_nanos: 0,
             to_mono_nanos: 5_000_000_000,
+            from_wall_ms: None,
+            to_wall_ms: None,
             frame_count: 128,
             api_version: 4,
             version_pins: VersionPinsDto {
@@ -1552,6 +1575,7 @@ mod tests {
         });
         roundtrip(&ThroughputSampleDto {
             timestamp_mono_nanos: 1_000_000_000,
+            timestamp_wall_ms: None,
             ingress_rate_bytes_sec: 150_000,
             egress_rate_bytes_sec: 25_000,
         });
@@ -1747,6 +1771,7 @@ mod tests {
         let throughput_history = (0..12)
             .map(|i| ThroughputSampleDto {
                 timestamp_mono_nanos: 1_000_000_000 * (i as u64 + 1),
+                timestamp_wall_ms: None,
                 ingress_rate_bytes_sec: 8_500_000 + (i as u64 * 400_000),
                 egress_rate_bytes_sec: 1_200_000 + (i as u64 * 80_000),
             })

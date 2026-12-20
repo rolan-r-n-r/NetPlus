@@ -51,6 +51,7 @@ export interface NarrativeCard {
   protocol?: string;
   evidence: EvidenceRef[];
   at_mono_nanos: number;
+  at_wall_ms?: number;
 }
 
 export interface HostName {
@@ -137,6 +138,7 @@ export interface SubsystemStatus {
 
 export interface ThroughputSample {
   timestamp_mono_nanos: number;
+  timestamp_wall_ms?: number;
   ingress_rate_bytes_sec: number;
   egress_rate_bytes_sec: number;
 }
@@ -333,6 +335,7 @@ export type FindingCategory = "anomaly" | "suspicious" | "informational";
 export type FindingKind = "unexpected_egress" | "beaconing" | "port_scan" | "dns_anomaly" | "connection_storm" | "bandwidth_anomaly" | "ml_feature_anomaly" | "threat_intel_match" | "app_profile_breach" | "behavioral_chain";
 
 export interface SecurityFinding {
+  id?: string;
   kind: FindingKind;
   category: FindingCategory;
   title: string;
@@ -344,6 +347,7 @@ export interface SecurityFinding {
   suggested_action: string;
   evidence: EvidenceRef[];
   corroboration: FindingKind[];
+  at_mono_nanos?: number;
 }
 
 export interface TimelineNode {
@@ -405,6 +409,7 @@ export interface SessionSummary {
   id: number;
   domain: string;
   start_mono_nanos: number;
+  start_wall_ms?: number;
   flow_count: number;
 }
 
@@ -412,6 +417,8 @@ export interface RecordingSummary {
   id: number;
   from_mono_nanos: number;
   to_mono_nanos: number;
+  from_wall_ms?: number;
+  to_wall_ms?: number;
   frame_count: number;
   api_version: number;
   version_pins: VersionPins;
@@ -565,4 +572,47 @@ export interface FleetHost {
   platform: string;
   agentVersion: string;
   status: string;
+}
+
+export interface FlowDetail {
+  flowId: number;
+  srcIp: string;
+  srcPort: number;
+  dstIp: string;
+  dstPort: number;
+  l4Proto: string;
+  l7Proto: string;
+  state: string;
+  bytes: number;
+  packets: number;
+  rttMs?: number | null;
+  retransmits: number;
+  lossIndicators: number;
+  firstTsMonoNanos: number;
+  firstTsWallNanos: number;
+  lastTsMonoNanos: number;
+  lastTsWallNanos: number;
+  pid?: number | null;
+  processName?: string | null;
+  dstHostnames: string[];
+}
+
+export interface ComponentCheck {
+  component: string;
+  status: string;
+  message: string | null;
+}
+
+export interface HealthStatus {
+  schema_version: number;
+  status: string;
+  uptime_secs: number;
+  capture_running: boolean;
+  recording_active?: boolean;
+  active_flows: number;
+  active_sessions: number;
+  store_records: number;
+  checks: ComponentCheck[];
+  version: string;
+  api_version: number;
 }

@@ -149,6 +149,7 @@ pub fn typescript_contract() -> String {
             ("protocol?", "string"),
             ("evidence", "EvidenceRef[]"),
             ("at_mono_nanos", "number"),
+            ("at_wall_ms?", "number"),
         ],
     ));
     s.push_str(&iface(
@@ -249,6 +250,7 @@ pub fn typescript_contract() -> String {
         "ThroughputSample",
         &[
             ("timestamp_mono_nanos", "number"),
+            ("timestamp_wall_ms?", "number"),
             ("ingress_rate_bytes_sec", "number"),
             ("egress_rate_bytes_sec", "number"),
         ],
@@ -529,6 +531,7 @@ pub fn typescript_contract() -> String {
     s.push_str(&iface(
         "SecurityFinding",
         &[
+            ("id?", "string"),
             ("kind", "FindingKind"),
             ("category", "FindingCategory"),
             ("title", "string"),
@@ -540,6 +543,7 @@ pub fn typescript_contract() -> String {
             ("suggested_action", "string"),
             ("evidence", "EvidenceRef[]"),
             ("corroboration", "FindingKind[]"),
+            ("at_mono_nanos?", "number"),
         ],
     ));
     s.push_str(&iface(
@@ -634,6 +638,7 @@ pub fn typescript_contract() -> String {
             ("id", "number"),
             ("domain", "string"),
             ("start_mono_nanos", "number"),
+            ("start_wall_ms?", "number"),
             ("flow_count", "number"),
         ],
     ));
@@ -643,6 +648,8 @@ pub fn typescript_contract() -> String {
             ("id", "number"),
             ("from_mono_nanos", "number"),
             ("to_mono_nanos", "number"),
+            ("from_wall_ms?", "number"),
+            ("to_wall_ms?", "number"),
             ("frame_count", "number"),
             ("api_version", "number"),
             ("version_pins", "VersionPins"),
@@ -831,6 +838,55 @@ pub fn typescript_contract() -> String {
             ("status", "string"),
         ],
     ));
+    s.push_str(&iface(
+        "FlowDetail",
+        &[
+            ("flowId", "number"),
+            ("srcIp", "string"),
+            ("srcPort", "number"),
+            ("dstIp", "string"),
+            ("dstPort", "number"),
+            ("l4Proto", "string"),
+            ("l7Proto", "string"),
+            ("state", "string"),
+            ("bytes", "number"),
+            ("packets", "number"),
+            ("rttMs?", "number | null"),
+            ("retransmits", "number"),
+            ("lossIndicators", "number"),
+            ("firstTsMonoNanos", "number"),
+            ("firstTsWallNanos", "number"),
+            ("lastTsMonoNanos", "number"),
+            ("lastTsWallNanos", "number"),
+            ("pid?", "number | null"),
+            ("processName?", "string | null"),
+            ("dstHostnames", "string[]"),
+        ],
+    ));
+    s.push_str(&iface(
+        "ComponentCheck",
+        &[
+            ("component", "string"),
+            ("status", "string"),
+            ("message", "string | null"),
+        ],
+    ));
+    s.push_str(&iface(
+        "HealthStatus",
+        &[
+            ("schema_version", "number"),
+            ("status", "string"),
+            ("uptime_secs", "number"),
+            ("capture_running", "boolean"),
+            ("recording_active?", "boolean"),
+            ("active_flows", "number"),
+            ("active_sessions", "number"),
+            ("store_records", "number"),
+            ("checks", "ComponentCheck[]"),
+            ("version", "string"),
+            ("api_version", "number"),
+        ],
+    ));
 
     s
 }
@@ -941,6 +997,8 @@ mod tests {
             "ThroughputSample",
             "StageProbeStatus",
             "StageProbeResult",
+            "ComponentCheck",
+            "HealthStatus",
         ] {
             assert!(ts.contains(expected), "TS contract missing {expected}");
         }

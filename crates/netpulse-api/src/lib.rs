@@ -233,6 +233,8 @@ pub enum Query {
     ExportPreview {
         selection: ExportSelectionDto,
         format: ExportFormatDto,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        level: Option<PayloadLevelDto>,
     },
     /// List the registered plugins with their capabilities and trust.
     ListPlugins,
@@ -279,6 +281,8 @@ pub enum Query {
     },
     /// List all sessions retained in the capture store.
     ListSessions,
+    /// Fetch exact observed metadata for a single flow (5-tuple, state, metrics, clocks).
+    GetFlow { flow_id: u64 },
 }
 
 /// The typed response to a [`Query`]. One variant per query answer, so the UI
@@ -415,6 +419,35 @@ pub enum QueryResponse {
     Sessions {
         sessions: Vec<SessionSummaryDto>,
     },
+    /// Exact observed metadata for a single flow, or `None` if not retained.
+    FlowDetail {
+        flow: Option<FlowDetailDto>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowDetailDto {
+    pub flow_id: u64,
+    pub src_ip: String,
+    pub src_port: u16,
+    pub dst_ip: String,
+    pub dst_port: u16,
+    pub l4_proto: String,
+    pub l7_proto: String,
+    pub state: String,
+    pub bytes: u64,
+    pub packets: u64,
+    pub rtt_ms: Option<f64>,
+    pub retransmits: u32,
+    pub loss_indicators: u32,
+    pub first_ts_mono_nanos: u64,
+    pub first_ts_wall_nanos: u64,
+    pub last_ts_mono_nanos: u64,
+    pub last_ts_wall_nanos: u64,
+    pub pid: Option<u32>,
+    pub process_name: Option<String>,
+    pub dst_hostnames: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -689,6 +722,7 @@ mod tests {
         let q = Query::ExportPreview {
             selection: ExportSelectionDto::Session { id: 7 },
             format: ExportFormatDto::Json,
+            level: None,
         };
         let json = serde_json::to_string(&q).unwrap();
         let back: Query = serde_json::from_str(&json).unwrap();
@@ -913,6 +947,7 @@ mod tests {
                 id: 1,
                 domain: "example.com".into(),
                 start_mono_nanos: 1_000,
+                start_wall_ms: None,
                 flow_count: 3,
             }],
         };
