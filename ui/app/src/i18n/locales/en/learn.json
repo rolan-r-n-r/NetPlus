@@ -8,8 +8,24 @@
     "total": "Total Lessons",
     "grounded": "Grounded Captures",
     "examples": "Curated Examples",
-    "grounded_pct": "Grounded %"
+    "grounded_pct": "Grounded %",
+    "completed": "Completed",
+    "mastery": "Overall Mastery"
   },
+  "actions": {
+    "back_to_curriculum": "Back to Curriculum",
+    "continue": "Continue Lesson",
+    "next": "Next Step",
+    "next_lesson": "Next Recommended Lesson",
+    "previous": "Previous Step",
+    "reset_progress": "Reset Progress",
+    "start": "Start Lesson"
+  },
+  "comprehension_check": "Comprehension Check",
+  "learning_objectives": "Learning Objectives",
+  "mastery_score": "Mastery Score",
+  "recommended_next": "Recommended Next Step",
+  "steps_title": "Interactive Concept Walkthrough",
   "filters": {
     "all": "All Levels",
     "beginner": "Beginner",

@@ -46,7 +46,7 @@ export function DiagnosticsSection({
       {diagnoses.length > 0 && (
         <div className="np-monitor-card" aria-label={t("diagnostics.hypotheses_aria_label", "Diagnostic Hypotheses")}>
           <div className="np-monitor-card__header">
-            <h3 className="np-monitor-card__title">{t("diagnostics.hypotheses_title", "Diagnostic Hypotheses")}</h3>
+            <h2 className="np-monitor-card__title">{t("diagnostics.hypotheses_title", "Diagnostic Hypotheses")}</h2>
             <span className="np-monitor-badge np-monitor-badge--warning">
               {t("diagnostics.hypotheses_active_count", {
                 count: diagnoses.length,
@@ -65,7 +65,7 @@ export function DiagnosticsSection({
       {/* Subsystem Health Grid — True Neumorphic Tiles (Authoritative Rust Telemetry) */}
       <div className="np-monitor-card" aria-label={t("diagnostics.subsystems_aria_label", "System Subsystem Health")}>
         <div className="np-monitor-card__header">
-          <h3 className="np-monitor-card__title">{t("diagnostics.subsystems_title", "System Subsystem Health")}</h3>
+          <h2 className="np-monitor-card__title">{t("diagnostics.subsystems_title", "System Subsystem Health")}</h2>
           <span style={{ fontSize: "0.78rem", color: "var(--np-text-mute)", fontFamily: "var(--np-font-mono)" }}>
             {t("diagnostics.subsystems_healthy", {
               healthy: subsystems.filter((s) => s.status === "healthy").length,

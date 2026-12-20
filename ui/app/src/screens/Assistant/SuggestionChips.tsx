@@ -27,7 +27,7 @@ export function SuggestionChips({ onSelectSuggestion, disabled }: SuggestionChip
           onClick={() => onSelectSuggestion(item.label)}
           style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}
         >
-          <Icon name="sparkles" style={{ width: "13px", height: "13px", color: "var(--np-accent, #2fe0d6)" }} />
+          <Icon name="sparkles" style={{ width: "13px", height: "13px", color: "var(--np-accent)" }} />
           <span>{item.label}</span>
         </button>
       ))}

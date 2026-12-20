@@ -17,7 +17,7 @@ export function ThroughputGainsCard({
 
   return (
     <div className="np-monitor-card" aria-label={t("total_throughput_volume", "Total Throughput Volume")}>
-      <div className="np-monitor-card__header">
+      <div className="np-monitor-card__header" style={{ flexWrap: "wrap", gap: "0.4rem 0.75rem" }}>
         <div>
           <h3 className="np-monitor-card__title">
             {t("total_throughput_volume", "Total Throughput Volume")}
@@ -26,13 +26,16 @@ export function ThroughputGainsCard({
             {t("throughput_volume_subtitle", "Combined ingress and egress traffic volume")}
           </span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
           {/* Color Legend */}
-          <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.75rem", color: "var(--np-text-dim)" }}>
-            <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "var(--np-accent, #2fe0d6)" }} />
+          <div style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.75rem", color: "var(--np-text-dim)", whiteSpace: "nowrap" }}>
+            <span style={{ width: "8px", height: "8px", borderRadius: "50%", backgroundColor: "var(--np-accent)", flexShrink: 0 }} />
             <span>{t("throughput_volume_legend", "Combined Rate")}</span>
           </div>
-          <span className={`np-monitor-badge ${hasVolume ? "np-monitor-badge--live" : "np-monitor-badge--idle"}`}>
+          <span
+            className={`np-monitor-badge ${hasVolume ? "np-monitor-badge--live" : "np-monitor-badge--idle"}`}
+            style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+          >
             {hasVolume ? peakBadgeText : t("engine_state.standby", "Standby")}
           </span>
         </div>

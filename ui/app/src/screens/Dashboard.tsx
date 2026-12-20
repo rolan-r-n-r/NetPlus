@@ -36,11 +36,11 @@ export class WidgetErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="np-panel" style={{ border: "1px dashed var(--np-finding, #ef4444)", padding: "1.5rem" }}>
-          <h3 style={{ color: "var(--np-finding, #ef4444)", margin: "0 0 0.5rem 0", fontSize: "0.95rem" }}>
+        <div className="np-panel" style={{ border: "1px dashed var(--np-finding)", padding: "1.5rem" }}>
+          <h3 style={{ color: "var(--np-finding)", margin: "0 0 0.5rem 0", fontSize: "0.95rem" }}>
             Widget Failure: {this.props.title}
           </h3>
-          <p style={{ fontSize: "0.8rem", color: "var(--np-muted, #8b9bb4)", margin: "0 0 1rem 0" }}>
+          <p style={{ fontSize: "0.8rem", color: "var(--np-muted)", margin: "0 0 1rem 0" }}>
             {this.state.error}
           </p>
           <div>
@@ -314,14 +314,25 @@ export function Dashboard({ loading = false, error: propsError = null, onRetry }
         await onRetry();
       } else {
         const time_range = getActiveMonitorTimeRange();
-        const [feedRes, monRes] = await Promise.all([
+        const [feedRes, monRes] = await Promise.allSettled([
           query({ kind: "narrativeFeed", depth }),
           query({ kind: "monitorSnapshot", time_range }),
         ]);
-        const cards = feedRes.kind === "narrativeFeed" ? feedRes.cards : null;
-        const snapshot = monRes.kind === "monitorSnapshot" ? monRes.snapshot : null;
+        const cards =
+          feedRes.status === "fulfilled" && feedRes.value.kind === "narrativeFeed"
+            ? feedRes.value.cards
+            : null;
+        const snapshot =
+          monRes.status === "fulfilled" && monRes.value.kind === "monitorSnapshot"
+            ? monRes.value.snapshot
+            : null;
+        const errs: string[] = [];
+        if (feedRes.status === "rejected") errs.push(String(feedRes.reason));
+        if (monRes.status === "rejected") errs.push(String(monRes.reason));
         if (cards != null || snapshot != null) {
-          setSnapshotBatch(cards, snapshot, null);
+          setSnapshotBatch(cards, snapshot, errs.length > 0 ? errs.join("; ") : null);
+        } else if (errs.length > 0) {
+          setError(errs.join("; "));
         } else {
           setError(null);
         }

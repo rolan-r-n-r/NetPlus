@@ -114,7 +114,7 @@ export function TimelineSummary({
               height="14"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="var(--np-text-mute, #8b9bb4)"
+              stroke="var(--np-text-mute)"
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"

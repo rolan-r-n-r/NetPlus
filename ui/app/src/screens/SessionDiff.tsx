@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Notice, Skeleton, EmptyState } from "@netpulse/components";
 import { Icon } from "../icons";
+import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { useCompareController } from "../hooks/useCompareController";
 import { CompareControls } from "./Compare/CompareControls";
 import { CompareScorecards } from "./Compare/CompareScorecards";
@@ -13,6 +14,7 @@ export function SessionDiffScreen() {
     setSessionA,
     sessionB,
     setSessionB,
+    sessions,
     diff,
     isComparing,
     notice,
@@ -34,12 +36,15 @@ export function SessionDiffScreen() {
       aria-describedby="session-diff-description"
     >
       {/* Screen Reader Live Region */}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
+      <div className="np-sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
-      <h2 id="session-diff-title">{t("title")}</h2>
-      <p id="session-diff-description" className="np-session-diff__desc" style={{ color: "var(--np-subtext, #94a3b8)", marginBottom: "1.25rem" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.25rem" }}>
+        <h1 id="session-diff-title" style={{ margin: 0, fontSize: "var(--np-fs-xl)", color: "var(--np-text)" }}>{t("title")}</h1>
+        <ProvenanceBadge kind="stub" label="Stub Engine" />
+      </div>
+      <p id="session-diff-description" className="np-session-diff__desc" style={{ color: "var(--np-text-dim)", marginBottom: "1.25rem" }}>
         {t("desc")}
       </p>
 
@@ -51,6 +56,7 @@ export function SessionDiffScreen() {
       <CompareControls
         sessionA={sessionA}
         sessionB={sessionB}
+        sessions={sessions}
         onSessionAChange={setSessionA}
         onSessionBChange={setSessionB}
         onSwap={actions.swapSessions}
@@ -75,10 +81,10 @@ export function SessionDiffScreen() {
 
           {/* Semantic Explanation */}
           <div className="np-session-diff__explanation" style={{ marginBottom: "1.25rem" }}>
-            <h4 style={{ margin: "0 0 0.5rem 0", fontSize: "0.95rem", color: "var(--np-subtext, #94a3b8)" }}>
+            <h4 style={{ margin: "0 0 0.5rem 0", fontSize: "0.95rem", color: "var(--np-text-dim)" }}>
               {t("explanation")}
             </h4>
-            <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--np-text, #e2e8f0)", lineHeight: "1.6" }}>
+            <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--np-text)", lineHeight: "1.6" }}>
               {diff.semanticExplanation}
             </p>
           </div>

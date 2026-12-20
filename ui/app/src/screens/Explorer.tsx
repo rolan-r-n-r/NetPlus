@@ -12,7 +12,7 @@ import { ExplorerEntryCard } from "./Explorer/ExplorerEntryCard";
 export function Explorer() {
   const { t } = useTranslation(["explorer", "common"]);
   const { depth } = useDisclosure();
-  const { setScreen } = useEvidenceNavigation();
+  const { setNavigationTarget } = useEvidenceNavigation();
   const {
     term,
     setTerm,
@@ -32,7 +32,11 @@ export function Explorer() {
   // Global Keyboard Shortcuts ('/' to focus search, 'Esc' to clear search)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "/" && document.activeElement?.tagName !== "INPUT") {
+      const active = document.activeElement as HTMLElement | null;
+      const inEditable =
+        active &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName) || active.isContentEditable);
+      if (e.key === "/" && !inEditable) {
         e.preventDefault();
         searchInputRef.current?.focus();
       } else if (e.key === "Escape" && term) {
@@ -46,12 +50,12 @@ export function Explorer() {
   return (
     <section className="np-explorer" aria-label={t("title")}>
       {/* Screen Reader Live Region */}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
+      <div className="np-sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
       <header className="np-explorer__header">
-        <h2 className="np-explorer__title">{t("title")}</h2>
+        <h1 className="np-explorer__title" style={{ fontSize: "var(--np-fs-xl)", margin: 0 }}>{t("title")}</h1>
         <p className="np-explorer__desc">{t("desc")}</p>
       </header>
 
@@ -132,7 +136,9 @@ export function Explorer() {
             entry={entry}
             depth={depth}
             onSelectRelated={selectRelated}
-            onOpenLesson={() => setScreen("learn")}
+            onOpenLesson={(lessonId) =>
+              setNavigationTarget({ screen: "learn", lessonId })
+            }
           />
         ))
       )}

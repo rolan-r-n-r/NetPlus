@@ -41,19 +41,6 @@ const COLORS = [
   "var(--np-sem-failure, #ef4444)",
 ];
 
-const LAYOUT_POSITIONS = [
-  { x: 250, y: 115 },
-  { x: 90, y: 50 },
-  { x: 410, y: 50 },
-  { x: 90, y: 180 },
-  { x: 410, y: 180 },
-  { x: 170, y: 40 },
-  { x: 330, y: 40 },
-  { x: 170, y: 190 },
-  { x: 330, y: 190 },
-  { x: 250, y: 200 },
-];
-
 const EMPTY_DOMAIN_TELEMETRY: DomainTelemetry = {
   timestampNanos: 0,
   bytesSeen: 0,
@@ -165,45 +152,100 @@ export function buildDomainFromSnapshot(
     };
   });
 
-  // 3. Communicating Lineage Topology Graph
+  // 3. Communicating Lineage Topology Graph — aggregate parallel (source, destination)
+  // flows by byte volume and attach semantic roles for collision-free layered layout.
   const nodeMap = new Map<string, TopologyNode>();
-  const edges: TopologyEdge[] = [];
-  let posIdx = 0;
+  const edgeAggMap = new Map<
+    string,
+    {
+      source: string;
+      target: string;
+      bytes: number;
+      flowCount: number;
+      dominantBytes: number;
+      protocol: string;
+      direction: string;
+    }
+  >();
 
   for (const item of monitor.lineage || []) {
-    if (!nodeMap.has(item.source)) {
-      const pos = LAYOUT_POSITIONS[posIdx % LAYOUT_POSITIONS.length] || { x: 250, y: 115 };
-      posIdx++;
+    const safeBytes =
+      typeof item.bytes === "number" && !Number.isNaN(item.bytes) ? Math.max(0, item.bytes) : 0;
+    const safeFlows =
+      typeof item.flow_count === "number" && !Number.isNaN(item.flow_count)
+        ? Math.max(0, item.flow_count)
+        : 1;
+
+    const existingSrc = nodeMap.get(item.source);
+    if (!existingSrc) {
       nodeMap.set(item.source, {
         id: `node-${item.source}`,
         label: item.source,
         sublabel: item.direction === "local" ? "LOCAL" : "SRC",
         status: "healthy",
-        x: pos.x,
-        y: pos.y,
+        x: 0,
+        y: 0,
+        bytes: safeBytes,
+        flowCount: safeFlows,
+        role: "source",
       });
+    } else {
+      existingSrc.bytes = (existingSrc.bytes ?? 0) + safeBytes;
+      existingSrc.flowCount = (existingSrc.flowCount ?? 0) + safeFlows;
+      existingSrc.role = "source";
     }
 
-    if (!nodeMap.has(item.destination)) {
-      const pos = LAYOUT_POSITIONS[posIdx % LAYOUT_POSITIONS.length] || { x: 250, y: 115 };
-      posIdx++;
+    const existingDst = nodeMap.get(item.destination);
+    if (!existingDst) {
       nodeMap.set(item.destination, {
         id: `node-${item.destination}`,
         label: item.destination,
         sublabel: normalizeTopologySublabel(item.classification) || "EXTERNAL_WAN",
         status: "healthy",
-        x: pos.x,
-        y: pos.y,
+        x: 0,
+        y: 0,
+        bytes: safeBytes,
+        flowCount: safeFlows,
+        role: "destination",
       });
+    } else {
+      existingDst.bytes = (existingDst.bytes ?? 0) + safeBytes;
+      existingDst.flowCount = (existingDst.flowCount ?? 0) + safeFlows;
     }
 
-    edges.push({
-      source: `node-${item.source}`,
-      target: `node-${item.destination}`,
-      bandwidth: humanBytes(item.bytes),
-      animated: true,
-    });
+    const edgeKey = `${item.source}\u0000${item.destination}`;
+    const existingEdge = edgeAggMap.get(edgeKey);
+    if (!existingEdge) {
+      edgeAggMap.set(edgeKey, {
+        source: `node-${item.source}`,
+        target: `node-${item.destination}`,
+        bytes: safeBytes,
+        flowCount: safeFlows,
+        dominantBytes: safeBytes,
+        protocol: item.protocol || "",
+        direction: item.direction || "outbound",
+      });
+    } else {
+      existingEdge.bytes += safeBytes;
+      existingEdge.flowCount += safeFlows;
+      if (safeBytes > existingEdge.dominantBytes) {
+        existingEdge.dominantBytes = safeBytes;
+        existingEdge.protocol = item.protocol || existingEdge.protocol;
+        existingEdge.direction = item.direction || existingEdge.direction;
+      }
+    }
   }
+
+  const edges: TopologyEdge[] = Array.from(edgeAggMap.values()).map((agg) => ({
+    source: agg.source,
+    target: agg.target,
+    bandwidth: humanBytes(agg.bytes),
+    bytes: agg.bytes,
+    protocol: agg.protocol || undefined,
+    direction: agg.direction,
+    flowCount: agg.flowCount,
+    animated: true,
+  }));
 
   const nodes = Array.from(nodeMap.values());
 

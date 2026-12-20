@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Button, Notice, Skeleton, EmptyState } from "@netpulse/components";
 import { Icon } from "../icons";
+import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { useFleetController } from "../hooks/useFleetController";
 import { FleetSummaryKpis } from "./Fleet/FleetSummaryKpis";
 import { FleetFilters } from "./Fleet/FleetFilters";
@@ -28,14 +29,17 @@ export function FleetScreen() {
   return (
     <section className="np-fleet" aria-label={t("title")}>
       {/* Screen Reader Live Announcement */}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
+      <div className="np-sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap", marginBottom: "1.25rem" }}>
         <div>
-          <h2 style={{ margin: "0 0 0.25rem 0", color: "var(--np-text)" }}>{t("title")}</h2>
-          <p className="np-fleet__desc" style={{ margin: 0, color: "var(--np-subtext)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.25rem" }}>
+            <h1 style={{ margin: 0, fontSize: "var(--np-fs-xl)", color: "var(--np-text)" }}>{t("title")}</h1>
+            <ProvenanceBadge kind="stub" label="Local Agent Stub" />
+          </div>
+          <p className="np-fleet__desc" style={{ margin: 0, color: "var(--np-text-dim)" }}>
             {t("desc")}
           </p>
         </div>

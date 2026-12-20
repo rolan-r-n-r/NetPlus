@@ -44,7 +44,8 @@
     "diagnostics": "Diagnostics",
     "sandbox": "Protocol Sandbox",
     "fleet": "Fleet",
-    "compare": "Session Compare"
+    "compare": "Session Compare",
+    "settings": "Settings"
   },
   "actions": {
     "start_capture": "Start capture",
@@ -81,7 +82,28 @@
     "capture_drops": "Capture drops",
     "duration": "Duration",
     "adapter": "Adapter",
-    "quiet_no_hosts": "Quiet — no hosts yet."
+    "quiet_no_hosts": "Quiet — no hosts yet.",
+    "context_tab": "Context",
+    "session_tab": "Session",
+    "system_tab": "System",
+    "context_title": "NetPulse Context",
+    "close_panel": "Close side panel",
+    "expand_panel": "Expand side panel",
+    "collapse_panel": "Collapse side panel",
+    "sidebar_tabs_aria": "Sidebar view tabs",
+    "disclosure_aria": "Disclosure mode"
+  },
+  "shell": {
+    "primary_nav": "Primary navigation",
+    "skip_to_content": "Skip to main content",
+    "collapse_sidebar": "Collapse sidebar",
+    "expand_sidebar": "Expand sidebar",
+    "open_menu": "Open navigation menu",
+    "close_menu": "Close navigation menu",
+    "theme_to_light": "Switch to light theme",
+    "theme_to_dark": "Switch to dark theme",
+    "error_title": "Something went wrong on this screen",
+    "error_retry": "Retry screen"
   },
   "capture": {
     "default_adapter": "Default adapter",

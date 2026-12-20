@@ -45,6 +45,7 @@ export function ReplayScrubBar({
         type="range"
         min={0}
         max={totalNanos}
+        step={Math.max(1, Math.floor(totalNanos / 200))}
         value={currentNanos}
         aria-label="Seek replay position"
         aria-valuetext={`${formattedPosition} of ${formattedTotal}`}

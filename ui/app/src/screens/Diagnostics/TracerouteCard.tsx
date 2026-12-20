@@ -83,7 +83,7 @@ export const TracerouteCard = memo(function TracerouteCard({ target: propTarget,
             </div>
           ) : (
             hops.map((h, i) => {
-              const isTimeout = h.status === "timeout" || h.ip === "*" || (!h.ip && !h.rttMs);
+              const isTimeout = h.status === "timeout" || h.ip === "*" || (!h.ip && h.rttMs == null);
               const rtt = h.rttMs ?? 0;
               const nodeColorVar = isTimeout
                 ? "var(--np-neutral)"
@@ -141,7 +141,7 @@ export const TracerouteCard = memo(function TracerouteCard({ target: propTarget,
                           ? "np-diagnostics-provenance--derived"
                           : "np-diagnostics-provenance--unavailable"
                       }`.trim()}
-                      style={{ fontSize: "0.6rem", padding: "0.1rem 0.35rem" }}
+                      style={{ fontSize: "var(--np-fs-2xs)", padding: "0.1rem 0.35rem" }}
                       data-provenance={hopSource}
                     >
                       {h.source}
@@ -178,7 +178,7 @@ export const TracerouteCard = memo(function TracerouteCard({ target: propTarget,
               ) : (
                 hops.map((h, i) => {
                   const rttStr = formatMs(h.rttMs ?? 0);
-                  const isTimeout = h.status === "timeout" || h.ip === "*" || (!h.ip && !h.rttMs);
+                  const isTimeout = h.status === "timeout" || h.ip === "*" || (!h.ip && h.rttMs == null);
                   const hopSource = h.source ? h.source.toLowerCase() : "";
                   return (
                     <tr key={h.ttl ?? i}>
@@ -198,7 +198,7 @@ export const TracerouteCard = memo(function TracerouteCard({ target: propTarget,
                                   ? "np-diagnostics-provenance--derived"
                                   : "np-diagnostics-provenance--unavailable"
                               }`.trim()}
-                              style={{ fontSize: "0.6rem", padding: "0.1rem 0.35rem" }}
+                              style={{ fontSize: "var(--np-fs-2xs)", padding: "0.1rem 0.35rem" }}
                               data-provenance={hopSource}
                             >
                               {h.source}

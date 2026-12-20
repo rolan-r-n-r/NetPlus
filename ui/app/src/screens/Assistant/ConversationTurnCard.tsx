@@ -33,7 +33,7 @@ export function ConversationTurnCard({ turn, onRetry, onDelete }: ConversationTu
       {/* User Question */}
       <div className="np-assistant__turn-header">
         <h3 className="np-assistant__question" style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
-          <Icon name="chat" style={{ width: "16px", height: "16px", color: "var(--np-accent, #2fe0d6)", flexShrink: 0 }} />
+          <Icon name="chat" style={{ width: "16px", height: "16px", color: "var(--np-accent)", flexShrink: 0 }} />
           <span>{turn.question}</span>
         </h3>
         <Button

@@ -9,6 +9,8 @@
   "preview_title": "Export Preview",
   "start_export": "Export to File",
   "exporting": "Exporting...",
+  "open_file": "Open File",
+  "opening": "Opening…",
   "exported_success": "Export written locally to disk.",
   "formats": {
     "pcapng": "pcapng",

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import type { ReplayState } from "@netpulse/contract";
+import type { RecordingSummary, ReplayState } from "@netpulse/contract";
 import { query, command } from "../ipc";
 
 export type ReplayStatus =
@@ -27,37 +27,66 @@ export function formatDuration(nanos: number): string {
 
 export function useReplayController() {
   const [state, setState] = useState<ReplayState | null>(null);
+  const [recordings, setRecordings] = useState<RecordingSummary[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
 
   const seekTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollSeqRef = useRef(0);
+  const mountedRef = useRef(true);
 
-  const fetchReplayState = useCallback(async () => {
-    setNotice(null);
+  useEffect(() => {
+    mountedRef.current = true;
+    void (async () => {
+      try {
+        const res = await query({ kind: "listRecordings" });
+        if (mountedRef.current && res?.kind === "recordings" && Array.isArray(res.recordings)) {
+          setRecordings(res.recordings);
+        }
+      } catch {
+        // Listing recordings is best-effort alongside replayState polling.
+      }
+    })();
+    return () => {
+      mountedRef.current = false;
+      if (seekTimerRef.current) {
+        clearTimeout(seekTimerRef.current);
+        seekTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const fetchReplayState = useCallback(async (clearNotice = false) => {
+    if (clearNotice) {
+      setNotice(null);
+    }
+    const seq = ++pollSeqRef.current;
     try {
       const res = await query({ kind: "replayState" });
+      if (!mountedRef.current || seq !== pollSeqRef.current) return;
       if (res.kind === "replayState") {
         setState(res.state);
-      } else {
-        setState(null);
       }
     } catch (e) {
+      if (!mountedRef.current || seq !== pollSeqRef.current) return;
       const errMsg = e instanceof Error ? e.message : String(e);
-      setState(null);
       setNotice(errMsg);
     } finally {
-      setLoaded(true);
+      if (mountedRef.current && seq === pollSeqRef.current) {
+        setLoaded(true);
+      }
     }
   }, []);
 
-  // Smart polling: poll fast (250ms) when playing, slower (2s) when paused
+  // Smart polling: poll fast (250ms) when playing, slower (2s) when paused; skip when hidden
   useEffect(() => {
-    void fetchReplayState();
+    void fetchReplayState(false);
     const intervalMs = state?.playing ? 250 : 2000;
     const timer = setInterval(() => {
-      void fetchReplayState();
+      if (typeof document !== "undefined" && document.hidden) return;
+      void fetchReplayState(false);
     }, intervalMs);
 
     return () => clearInterval(timer);
@@ -97,10 +126,11 @@ export function useReplayController() {
     setAnnouncement("Paused playback.");
     try {
       await command({ kind: "replayPause" });
-      await fetchReplayState();
+      await fetchReplayState(true);
     } catch (e) {
       const errMsg = e instanceof Error ? e.message : String(e);
       setNotice(errMsg);
+      setState((prev) => (prev ? { ...prev, playing: true } : prev));
     } finally {
       setBusy(false);
     }
@@ -126,14 +156,22 @@ export function useReplayController() {
       setNotice(null);
       setBusy(true);
       const speedMult = percent / 100;
-      setState((prev) => (prev ? { ...prev, speed_percent: percent } : prev));
+      let prevSpeed: number | undefined;
+      setState((prev) => {
+        if (!prev) return prev;
+        prevSpeed = prev.speed_percent;
+        return { ...prev, speed_percent: percent };
+      });
       setAnnouncement(`Set playback speed to ${speedMult}x.`);
       try {
         await command({ kind: "replaySetSpeed", percent });
-        await fetchReplayState();
+        await fetchReplayState(true);
       } catch (e) {
         const errMsg = e instanceof Error ? e.message : String(e);
         setNotice(errMsg);
+        if (prevSpeed !== undefined) {
+          setState((prev) => (prev ? { ...prev, speed_percent: prevSpeed! } : prev));
+        }
       } finally {
         setBusy(false);
       }
@@ -151,11 +189,14 @@ export function useReplayController() {
       }
 
       seekTimerRef.current = setTimeout(async () => {
+        seekTimerRef.current = null;
         try {
           await command({ kind: "replaySeek", mono_nanos: monoNanos });
+          if (!mountedRef.current) return;
           setAnnouncement(`Seeked to ${formatDuration(monoNanos)}.`);
-          await fetchReplayState();
+          await fetchReplayState(true);
         } catch (e) {
+          if (!mountedRef.current) return;
           const errMsg = e instanceof Error ? e.message : String(e);
           setNotice(errMsg);
         }
@@ -174,9 +215,9 @@ export function useReplayController() {
 
     return {
       hasRecording,
-      canPlay: hasRecording && status !== "playing",
+      canPlay: hasRecording && status !== "playing" && status !== "completed",
       canPause: hasRecording && status === "playing",
-      canStep: hasRecording,
+      canStep: hasRecording && status !== "completed",
       canSeek: hasRecording,
       progressPct: Math.round(progressPct * 10) / 10,
       formattedPosition: formatDuration(pos),
@@ -190,6 +231,7 @@ export function useReplayController() {
 
   return {
     state,
+    recordings,
     status,
     viewModel,
     loaded,

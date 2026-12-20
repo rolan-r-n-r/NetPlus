@@ -3,6 +3,7 @@
   "hero_subtitle": "Reconstruye la historia de carga de la página paso a paso, desde la consulta DNS hasta el despliegue en CDN.",
   "select_session": "Seleccionar Sesión",
   "search_sessions": "Buscar sesiones por dominio o ID...",
+  "no_sessions_found": "No se encontraron sesiones",
   "latest_session": "Última — #{{id}}",
   "filter_banner": "Viendo el trayecto de la sesión #{{sessionId}}",
   "clear_filter": "Borrar Filtro de Sesión",

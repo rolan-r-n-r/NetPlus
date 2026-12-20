@@ -5,6 +5,12 @@
     "title": "No hay grabación activa cargada",
     "subtitle": "Selecciona una sesión grabada para iniciar la reproducción determinista."
   },
+  "picker": {
+    "label": "Sesiones Grabadas",
+    "none": "No se encontraron grabaciones",
+    "unavailable_count": "{{count}} grabación(es) encontrada(s) — carga no disponible",
+    "hint": "El cargador de grabaciones PCAP del backend aún no está implementado."
+  },
   "status": {
     "playing": "Reproduciendo",
     "paused": "En Pausa",

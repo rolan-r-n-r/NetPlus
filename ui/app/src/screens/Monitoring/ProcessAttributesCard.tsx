@@ -141,15 +141,16 @@ export function ProcessAttributesCard({ processes = [] }: ProcessAttributesCardP
             const validHistory = p.history?.filter((v) => typeof v === "number" && !isNaN(v));
 
             return (
-              <div key={p.id} style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.4rem 0.6rem", fontSize: "0.825rem", fontWeight: 500 }}>
+              <div key={p.id} style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+                {/* Row 1: Identity & Primary Volume */}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", fontSize: "0.825rem" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", minWidth: 0, flexShrink: 1 }}>
                     <span
                       style={{
                         width: "8px",
                         height: "8px",
                         borderRadius: "50%",
-                        backgroundColor: p.color || "var(--np-accent, #2fe0d6)",
+                        backgroundColor: p.color || "var(--np-accent)",
                         flexShrink: 0,
                       }}
                     />
@@ -161,31 +162,36 @@ export function ProcessAttributesCard({ processes = [] }: ProcessAttributesCardP
                         textOverflow: "ellipsis",
                         whiteSpace: "nowrap",
                         minWidth: 0,
-                        maxWidth: "min(200px, 100%)",
                       }}
                       title={p.exePath || displayName}
                     >
                       {displayName}
                     </span>
-                    <span style={{ fontSize: "0.7rem", color: "var(--np-text-mute)", fontFamily: "var(--np-font-mono)", background: "var(--np-surface-recessed)", padding: "1px 5px", borderRadius: "3px", flexShrink: 0 }}>
+                    <span style={{ fontSize: "11px", color: "var(--np-text-mute)", fontFamily: "var(--np-font-mono)", background: "var(--np-surface-recessed)", padding: "1px 6px", borderRadius: "var(--np-radius-xs)", border: "1px solid var(--np-border)", flexShrink: 0 }}>
                       {pidStr}
                     </span>
                   </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.4rem 0.6rem", flexWrap: "wrap", fontFamily: "var(--np-font-mono)", fontSize: "0.75rem", minWidth: 0 }}>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: "0.6rem", fontFamily: "var(--np-font-mono)", fontVariantNumeric: "tabular-nums", fontSize: "0.78rem", flexShrink: 0 }}>
+                    <span style={{ color: "var(--np-text-dim)", fontWeight: 600, whiteSpace: "nowrap" }}>{p.formattedBandwidth || "0 B"}</span>
+                    <span style={{ color: "var(--np-text)", fontWeight: 700, minWidth: "38px", textAlign: "right", whiteSpace: "nowrap" }}>
+                      {safeUtil}%
+                    </span>
+                  </div>
+                </div>
+
+                {/* Row 2: Secondary Telemetry & Sparkline */}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.35rem 0.75rem", fontFamily: "var(--np-font-mono)", fontVariantNumeric: "tabular-nums", fontSize: "11px" }}>
+                  <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.35rem 0.75rem" }}>
                     <span style={{ color: "var(--np-text-mute)", whiteSpace: "nowrap" }}>{t("process_attributes.cpu_label", "CPU:")} <strong style={{ color: "var(--np-text-dim)" }}>{cpuStr}</strong></span>
                     <span style={{ color: "var(--np-text-mute)", whiteSpace: "nowrap" }}>{t("process_attributes.ram_label", "RAM:")} <strong style={{ color: "var(--np-text-dim)" }}>{memStr}</strong></span>
                     <span style={{ color: "var(--np-text-mute)", whiteSpace: "nowrap" }}>{t("process_attributes.packets_label", "Pkts:")} <strong style={{ color: "var(--np-text-dim)" }}>{pktsStr}</strong></span>
                     <span style={{ color: "var(--np-text-mute)", whiteSpace: "nowrap" }}>{t("process_attributes.flows_label", "Flows:")} <strong style={{ color: "var(--np-text-dim)" }}>{flowsStr}</strong></span>
-                    {validHistory && validHistory.length > 1 && (
-                      <span style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}>
-                        <Sparkline values={validHistory} data={validHistory} color={p.color || "var(--np-accent)"} width={40} height={12} />
-                      </span>
-                    )}
-                    <span style={{ color: "var(--np-text-dim)", fontWeight: 600, whiteSpace: "nowrap" }}>{p.formattedBandwidth || "0 B"}</span>
-                    <span style={{ color: "var(--np-text)", fontWeight: 700, minWidth: "36px", textAlign: "right", whiteSpace: "nowrap" }}>
-                      {safeUtil}%
-                    </span>
                   </div>
+                  {validHistory && validHistory.length > 1 && (
+                    <span style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}>
+                      <Sparkline values={validHistory} data={validHistory} color={p.color || "var(--np-accent)"} width={64} height={16} />
+                    </span>
+                  )}
                 </div>
 
                 {/* Recessed Progress Meter Track */}
@@ -203,7 +209,7 @@ export function ProcessAttributesCard({ processes = [] }: ProcessAttributesCardP
                     aria-valuetext={`${safeUtil}%`}
                     style={{
                       width: `${safeUtil}%`,
-                      backgroundColor: p.color || "var(--np-accent, #2fe0d6)",
+                      backgroundColor: p.color || "var(--np-accent)",
                     }}
                   />
                 </div>

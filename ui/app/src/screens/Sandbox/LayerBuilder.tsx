@@ -12,6 +12,7 @@ export interface LayerBuilderProps {
   onMoveLayer: (index: number, direction: "up" | "down") => void;
   onLoadPreset: (presetKey: string) => void;
   onInspect: () => void;
+  onReset?: () => void;
   isBuilding: boolean;
 }
 
@@ -24,6 +25,7 @@ export function LayerBuilder({
   onMoveLayer,
   onLoadPreset,
   onInspect,
+  onReset,
   isBuilding,
 }: LayerBuilderProps) {
   const { t } = useTranslation(["sandbox"]);
@@ -68,9 +70,16 @@ export function LayerBuilder({
             </span>
           </div>
 
-          <Button variant="primary" busy={isBuilding} disabled={isBuilding} onClick={onInspect}>
-            {t("build_btn")}
-          </Button>
+          <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+            {onReset && (
+              <Button variant="standard" disabled={isBuilding} onClick={onReset}>
+                {t("reset_stack", { defaultValue: "Reset Stack" })}
+              </Button>
+            )}
+            <Button variant="primary" busy={isBuilding} disabled={isBuilding} onClick={onInspect}>
+              {t("build_btn")}
+            </Button>
+          </div>
         </div>
 
         {/* Layer Dropdown + Add Button */}

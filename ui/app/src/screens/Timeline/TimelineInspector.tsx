@@ -34,8 +34,8 @@ export function formatWallTimeClock(event: TimelineEvent, captureSessionId?: str
   if (typeof ev.wallClock === "string") return ev.wallClock;
   if (typeof ev.clock === "string") return ev.clock;
 
-  const rawWall = ev.wall_nanos ?? ev.timestamp ?? ev.wallNanos;
-  if (typeof rawWall === "number" && !isNaN(rawWall)) {
+  const rawWall = ev.at_wall_ms ?? ev.wall_nanos ?? ev.timestamp ?? ev.wallNanos;
+  if (typeof rawWall === "number" && !isNaN(rawWall) && rawWall > 0) {
     const ms = rawWall > 1e14 ? rawWall / 1e6 : rawWall > 1e11 ? rawWall : rawWall * 1000;
     return new Date(ms).toLocaleTimeString();
   }
@@ -52,19 +52,18 @@ export function formatWallTimeClock(event: TimelineEvent, captureSessionId?: str
     const match = captureSessionId.match(/session-(\d+)/);
     if (match && match[1]) {
       const baseMs = Number(match[1]);
-      const offsetMs =
-        atNanos > 0 && atNanos < 1000 && !Number.isInteger(atNanos)
-          ? atNanos * 1000
-          : atNanos / 1e6;
-      return new Date(baseMs + offsetMs).toLocaleTimeString();
+      if (baseMs > 1e11) {
+        const offsetMs =
+          atNanos > 0 && atNanos < 1000 && !Number.isInteger(atNanos)
+            ? atNanos * 1000
+            : atNanos / 1e6;
+        return new Date(baseMs + offsetMs).toLocaleTimeString();
+      }
     }
   }
 
-  const offsetMs =
-    atNanos > 0 && atNanos < 1000 && !Number.isInteger(atNanos)
-      ? atNanos * 1000
-      : atNanos / 1e6;
-  return new Date(offsetMs).toLocaleTimeString();
+  // No authoritative wall-clock anchor: never fabricate a Jan 1, 1970 timestamp.
+  return "";
 }
 
 /** Resolve canonical category identifier and human-readable label */
@@ -143,10 +142,10 @@ export function TimelineInspector({
 
   const severityColor =
     event.severity === "finding"
-      ? "var(--np-finding, #ef6167)"
+      ? "var(--np-finding)"
       : event.severity === "notable"
-      ? "var(--np-notable, #f2b64d)"
-      : "var(--np-accent, #2fe0d6)";
+      ? "var(--np-notable)"
+      : "var(--np-accent)";
 
   const relativeTime = formatRelativeTime(event);
   const wallTimeClock = formatWallTimeClock(event, captureSessionId);
@@ -236,8 +235,12 @@ export function TimelineInspector({
         <div className="np-timeline-inspector__time-group" title="Event timing">
           <Icon name="clock" style={{ width: "13px", height: "13px" }} aria-hidden="true" />
           <span className="np-timeline-inspector__time-relative">{relativeTime}</span>
-          <span className="np-timeline-inspector__time-divider" aria-hidden="true">·</span>
-          <span className="np-timeline-inspector__time-clock">{wallTimeClock}</span>
+          {wallTimeClock && (
+            <>
+              <span className="np-timeline-inspector__time-divider" aria-hidden="true">·</span>
+              <span className="np-timeline-inspector__time-clock">{wallTimeClock}</span>
+            </>
+          )}
         </div>
 
         <span

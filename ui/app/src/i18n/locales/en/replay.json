@@ -5,6 +5,12 @@
     "title": "No Active Recording Loaded",
     "subtitle": "Select a recorded session to initiate offline deterministic replay."
   },
+  "picker": {
+    "label": "Recorded Sessions",
+    "none": "No recordings found",
+    "unavailable_count": "{{count}} recording(s) found — loading unavailable",
+    "hint": "Backend PCAP recording loader is not yet implemented."
+  },
   "status": {
     "playing": "Playing",
     "paused": "Paused",

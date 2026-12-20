@@ -8,8 +8,24 @@
     "total": "Lecciones Totales",
     "grounded": "Capturas Fundamentadas",
     "examples": "Ejemplos Curados",
-    "grounded_pct": "% Fundamentado"
+    "grounded_pct": "% Fundamentado",
+    "completed": "Completadas",
+    "mastery": "Dominio General"
   },
+  "actions": {
+    "back_to_curriculum": "Volver al Currículo",
+    "continue": "Continuar Lección",
+    "next": "Siguiente Paso",
+    "next_lesson": "Siguiente Lección Recomendada",
+    "previous": "Paso Anterior",
+    "reset_progress": "Restablecer Progreso",
+    "start": "Iniciar Lección"
+  },
+  "comprehension_check": "Comprobación de Comprensión",
+  "learning_objectives": "Objetivos de Aprendizaje",
+  "mastery_score": "Puntuación de Dominio",
+  "recommended_next": "Siguiente Paso Recomendado",
+  "steps_title": "Recorrido Interactivo de Conceptos",
   "filters": {
     "all": "Todos los Niveles",
     "beginner": "Principiante",

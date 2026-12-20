@@ -1,6 +1,8 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { humanBytes } from "@netpulse/viz";
+import type { FlowDetail } from "@netpulse/contract";
+import { query } from "../../ipc";
 import type { GroupedProcess } from "../../hooks/useAppsController";
 import { Icon } from "../../icons";
 
@@ -17,22 +19,23 @@ export interface FlowInspectionDetails {
   flowId: number;
   protocol: string;
   sourceAddress: string;
-  sourcePort: number;
+  sourcePort: number | null;
   destinationAddress: string;
-  destinationPort: number;
+  destinationPort: number | null;
   sourceSocket: string;
   destinationSocket: string;
   fiveTuple: string;
   state: string;
-  bytes: number;
-  packets: number;
+  bytes: number | null;
+  packets: number | null;
   rttEstimate: string;
   direction: string;
   classification: string;
+  hasExactConduit: boolean;
 }
 
 export function parseSocketEndpoint(raw?: string): { address: string; port: number | null } {
-  if (!raw || !raw.trim()) return { address: "127.0.0.1", port: null };
+  if (!raw || !raw.trim()) return { address: "Unavailable", port: null };
   const trimmed = raw.trim();
   // Bracketed IPv6: [2001:db8::1]:8080 or [2001:db8::1]
   const bracketMatch = trimmed.match(/^\[([^\]]+)\](?::(\d+))?$/);
@@ -54,7 +57,9 @@ export function parseSocketEndpoint(raw?: string): { address: string; port: numb
   return { address: trimmed, port: null };
 }
 
-export function formatSocketAddr(address: string, port: number): string {
+export function formatSocketAddr(address: string, port: number | null): string {
+  if (address === "Unavailable") return "Unavailable";
+  if (port === null) return address;
   if (address.includes(":") && !address.startsWith("[")) {
     return `[${address}]:${port}`;
   }
@@ -66,9 +71,9 @@ export function resolveFlowDetails(
   group: GroupedProcess,
   t?: (key: any, options?: any) => any
 ): FlowInspectionDetails {
-  // 1. Locate conduit correlating to this flowId if possible
+  // Match ONLY conduits explicitly linked to this flowId (never fabricate or modulo-assign).
   const conduits = Array.isArray(group.lineage) ? group.lineage : [];
-  let conduit = conduits.find((c: any) => {
+  const conduit = conduits.find((c: any) => {
     if (c.flow_id != null && Number(c.flow_id) === flowId) return true;
     if (c.flowId != null && Number(c.flowId) === flowId) return true;
     if (Array.isArray(c.flow_ids) && c.flow_ids.map(Number).includes(flowId)) return true;
@@ -76,65 +81,39 @@ export function resolveFlowDetails(
     return false;
   });
 
-  if (!conduit && conduits.length > 0) {
-    const flowIdx = Array.isArray(group.flowIds) ? group.flowIds.indexOf(flowId) : -1;
-    conduit = flowIdx >= 0 ? conduits[flowIdx % conduits.length] : conduits[0];
-  }
-
-  // 2. Parse source socket & port
-  const parsedSource = parseSocketEndpoint(conduit?.source || "192.168.1.100");
+  // 2. Source socket & port (observed only — never synthesize IPs or ephemeral ports)
+  const parsedSource = parseSocketEndpoint(conduit?.source);
   const sourceAddress = parsedSource.address;
-  let sourcePort =
+  const rawSrcPort =
     parsedSource.port ??
     (conduit as any)?.src_port ??
     (conduit as any)?.srcPort ??
     (conduit as any)?.source_port ??
     null;
-
-  if (sourcePort != null && !isNaN(Number(sourcePort))) {
-    sourcePort = Number(sourcePort);
-  } else {
-    sourcePort = 49152 + ((Math.abs(flowId) * 137) % 16383);
-  }
+  const sourcePort =
+    rawSrcPort != null && Number.isFinite(Number(rawSrcPort)) ? Number(rawSrcPort) : null;
   const sourceSocket = formatSocketAddr(sourceAddress, sourcePort);
 
-  // 3. Parse destination socket & port
-  const parsedDest = parseSocketEndpoint(conduit?.destination || "10.0.0.1");
+  // 3. Destination socket & port (observed only — never guess from protocol name)
+  const parsedDest = parseSocketEndpoint(conduit?.destination);
   const destinationAddress = parsedDest.address;
-  let destinationPort =
+  const rawDstPort =
     parsedDest.port ??
     (conduit as any)?.dst_port ??
     (conduit as any)?.dstPort ??
     (conduit as any)?.destination_port ??
     null;
-
-  if (destinationPort != null && !isNaN(Number(destinationPort))) {
-    destinationPort = Number(destinationPort);
-  } else {
-    const protoUpper = (conduit?.protocol || "").toUpperCase();
-    if (protoUpper.includes("HTTPS") || protoUpper.includes("TLS") || protoUpper.includes("443")) {
-      destinationPort = 443;
-    } else if (protoUpper.includes("HTTP") || protoUpper.includes("80")) {
-      destinationPort = 80;
-    } else if (protoUpper.includes("DNS") || protoUpper.includes("53")) {
-      destinationPort = 53;
-    } else if (protoUpper.includes("SSH") || protoUpper.includes("22")) {
-      destinationPort = 22;
-    } else if (protoUpper.includes("NTP") || protoUpper.includes("123")) {
-      destinationPort = 123;
-    } else if (protoUpper.includes("UDP")) {
-      destinationPort = 5353;
-    } else {
-      destinationPort = 443;
-    }
-  }
+  const destinationPort =
+    rawDstPort != null && Number.isFinite(Number(rawDstPort)) ? Number(rawDstPort) : null;
   const destinationSocket = formatSocketAddr(destinationAddress, destinationPort);
 
   // 4. Protocol & 5-tuple
-  const protocol = conduit?.protocol || "TCP";
-  const fiveTuple = `${sourceSocket} → ${destinationSocket} (${protocol})`;
+  const protocol = conduit?.protocol || "Unavailable";
+  const fiveTuple = conduit
+    ? `${sourceSocket} → ${destinationSocket} (${protocol})`
+    : "Unavailable in snapshot metadata";
 
-  // 5. State
+  // 5. Connection state (observed only; normalize "established" casing)
   const rawState =
     (conduit as any)?.state ||
     (conduit as any)?.tcp_state ||
@@ -143,27 +122,21 @@ export function resolveFlowDetails(
     ? String(rawState).toUpperCase() === "ESTABLISHED"
       ? "ESTABLISHED"
       : String(rawState)
-    : protocol.toUpperCase() === "UDP"
-    ? "Active"
-    : "ESTABLISHED";
+    : "Unavailable";
 
-  // 6. Bytes & Packets
+  // 6. Bytes & Packets (observed conduit metrics only — never fabricate 1024 B / 10 pkts)
   const bytes =
-    typeof conduit?.bytes === "number" && !isNaN(conduit.bytes)
+    typeof conduit?.bytes === "number" && Number.isFinite(conduit.bytes)
       ? Math.max(0, conduit.bytes)
-      : typeof (group as any).bytes === "number" && !isNaN((group as any).bytes)
-      ? Math.max(0, Math.round((group as any).bytes / Math.max(1, group.flowsCount)))
-      : 1024;
+      : null;
 
   const packets =
-    typeof conduit?.packets === "number" && !isNaN(conduit.packets)
+    typeof conduit?.packets === "number" && Number.isFinite(conduit.packets)
       ? Math.max(0, conduit.packets)
-      : typeof (group as any).packets === "number" && !isNaN((group as any).packets)
-      ? Math.max(0, Math.round((group as any).packets / Math.max(1, group.flowsCount)))
-      : 10;
+      : null;
 
-  // 7. RTT estimate
-  let rttEstimate = "14.2 ms";
+  // 7. RTT (observed only — never fabricate latency by endpoint class)
+  let rttEstimate = "Unavailable";
   if ((conduit as any)?.rtt_ms != null) {
     rttEstimate = `${(conduit as any).rtt_ms} ms`;
   } else if ((conduit as any)?.rtt != null) {
@@ -174,25 +147,14 @@ export function resolveFlowDetails(
     rttEstimate = `${((conduit as any).rtt_estimate_nanos / 1_000_000).toFixed(1)} ms`;
   } else if ((conduit as any)?.latency_ms != null) {
     rttEstimate = `${(conduit as any).latency_ms} ms`;
-  } else if (conduit?.classification) {
-    const cNorm = conduit.classification.toLowerCase();
-    if (cNorm.includes("local")) {
-      rttEstimate = "< 1 ms";
-    } else if (cNorm.includes("gateway")) {
-      rttEstimate = "2.4 ms";
-    } else if (cNorm.includes("cdn")) {
-      rttEstimate = "12.5 ms";
-    } else if (cNorm.includes("wan") || cNorm.includes("external")) {
-      rttEstimate = "28.4 ms";
-    }
   }
 
   const direction = conduit?.direction
     ? formatDirection(conduit.direction, t).label
-    : t
-    ? t("directions.outbound", "Outbound")
-    : "Outbound";
-  const classification = formatClassification(conduit?.classification, t);
+    : "Unavailable";
+  const classification = conduit?.classification
+    ? formatClassification(conduit.classification, t)
+    : "Unavailable";
 
   return {
     flowId,
@@ -210,6 +172,7 @@ export function resolveFlowDetails(
     rttEstimate,
     direction,
     classification,
+    hasExactConduit: Boolean(conduit),
   };
 }
 
@@ -272,21 +235,23 @@ export function ProcessRow({
   const { t } = useTranslation(["apps", "common"]);
 
   const [localInspectedFlowId, setLocalInspectedFlowId] = useState<number | null>(null);
+  const [showAllFlows, setShowAllFlows] = useState(false);
   const activeInspectedId = inspectedFlowId !== undefined ? inspectedFlowId : localInspectedFlowId;
 
   const visibleFlowIds = useMemo(() => {
-    const base = (group.flowIds || []).slice(0, 24);
+    const all = group.flowIds || [];
+    if (showAllFlows) return all;
+    const base = all.slice(0, 24);
     if (
       activeInspectedId !== null &&
       activeInspectedId !== undefined &&
-      Array.isArray(group.flowIds) &&
-      group.flowIds.includes(activeInspectedId) &&
+      all.includes(activeInspectedId) &&
       !base.includes(activeInspectedId)
     ) {
       return [...base, activeInspectedId];
     }
     return base;
-  }, [group.flowIds, activeInspectedId]);
+  }, [group.flowIds, activeInspectedId, showAllFlows]);
 
   const handleInspectClick = (flowId: number) => {
     onInspectFlow(flowId);
@@ -549,124 +514,48 @@ export function ProcessRow({
                           </div>
 
                           {/* Inline Detailed Flow Inspection Plate */}
-                          {isInspecting && (() => {
-                            const details = resolveFlowDetails(flowId, group, t);
-                            return (
-                              <div
-                                id={`flow-inspection-plate-${flowId}`}
-                                className="np-apps-inspection-plate"
-                                role="region"
-                                aria-label={t("inspection_details_aria", { flowId })}
-                                data-testid="flow-inspection-plate"
-                              >
-                                <div className="np-apps-inspection-plate__header">
-                                  <div className="np-apps-inspection-plate__title-wrap">
-                                    <Icon name="search" style={{ width: "14px", height: "14px", color: "var(--np-accent)" }} />
-                                    <span className="np-apps-inspection-plate__title">
-                                      {t("inspection_plate_title", { flowId })}
-                                    </span>
-                                    <span className="np-apps-conduit-badge np-apps-conduit-badge--protocol">
-                                      {details.protocol}
-                                    </span>
-                                    <span className="np-apps-badge np-apps-badge--high" data-testid="flow-state-badge">
-                                      {details.state}
-                                    </span>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    className="np-apps-inspection-plate__close"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleCloseInspect();
-                                    }}
-                                    aria-label={t("close_flow_inspection")}
-                                  >
-                                    <Icon name="close" style={{ width: "12px", height: "12px" }} />
-                                  </button>
-                                </div>
-
-                                {/* 5-Tuple Summary Ribbon */}
-                                <div className="np-apps-inspection-plate__tuple-ribbon" data-testid="flow-5tuple">
-                                  <span className="np-apps-inspection-plate__label">{t("five_tuple_label")}</span>
-                                  <code className="np-apps-inspection-plate__code">{details.fiveTuple}</code>
-                                </div>
-
-                                {/* Grid of Socket Addresses and Metrics */}
-                                <div className="np-apps-inspection-plate__grid">
-                                  {/* Source Socket Address */}
-                                  <div className="np-apps-inspection-plate__card">
-                                    <div className="np-apps-inspection-plate__field-label">{t("source_socket_address")}</div>
-                                    <div className="np-apps-inspection-plate__socket-addr" data-testid="flow-source-socket">
-                                      {details.sourceSocket}
-                                    </div>
-                                    <div className="np-apps-inspection-plate__subfields">
-                                      <span>{t("address_label")} <strong>{details.sourceAddress}</strong></span>
-                                      <span>{t("port_label")} <strong>{details.sourcePort}</strong></span>
-                                    </div>
-                                  </div>
-
-                                  {/* Destination Socket Address */}
-                                  <div className="np-apps-inspection-plate__card">
-                                    <div className="np-apps-inspection-plate__field-label">{t("destination_socket_address")}</div>
-                                    <div className="np-apps-inspection-plate__socket-addr" data-testid="flow-destination-socket">
-                                      {details.destinationSocket}
-                                    </div>
-                                    <div className="np-apps-inspection-plate__subfields">
-                                      <span>{t("address_label")} <strong>{details.destinationAddress}</strong></span>
-                                      <span>{t("port_label")} <strong>{details.destinationPort}</strong></span>
-                                    </div>
-                                  </div>
-
-                                  {/* Connection State & Classification */}
-                                  <div className="np-apps-inspection-plate__card">
-                                    <div className="np-apps-inspection-plate__field-label">{t("state_classification")}</div>
-                                    <div className="np-apps-inspection-plate__value" data-testid="flow-state">
-                                      {details.state}
-                                    </div>
-                                    <div className="np-apps-inspection-plate__subfields">
-                                      <span>{t("protocol_label")} <strong>{details.protocol}</strong></span>
-                                      <span>{t("direction_label")} <strong>{details.direction}</strong></span>
-                                      <span>{t("classification_label")} <strong>{details.classification}</strong></span>
-                                    </div>
-                                  </div>
-
-                                  {/* Flow Metrics: Bytes, Packets, RTT */}
-                                  <div className="np-apps-inspection-plate__card">
-                                    <div className="np-apps-inspection-plate__field-label">{t("flow_metrics")}</div>
-                                    <div className="np-apps-inspection-plate__metrics-row">
-                                      <div className="np-apps-inspection-plate__metric">
-                                        <span className="np-apps-inspection-plate__metric-label">{t("metric_bytes")}</span>
-                                        <span className="np-apps-inspection-plate__metric-value" data-testid="flow-bytes">
-                                          {humanBytes(details.bytes)} ({details.bytes.toLocaleString()} B)
-                                        </span>
-                                      </div>
-                                      <div className="np-apps-inspection-plate__metric">
-                                        <span className="np-apps-inspection-plate__metric-label">{t("metric_packets")}</span>
-                                        <span className="np-apps-inspection-plate__metric-value" data-testid="flow-packets">
-                                          {details.packets.toLocaleString()}
-                                        </span>
-                                      </div>
-                                      <div className="np-apps-inspection-plate__metric">
-                                        <span className="np-apps-inspection-plate__metric-label">{t("metric_rtt")}</span>
-                                        <span className="np-apps-inspection-plate__metric-value" data-testid="flow-rtt">
-                                          {details.rttEstimate}
-                                        </span>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })()}
+                          {isInspecting && (
+                            <FlowInspectionPlate
+                              flowId={flowId}
+                              group={group}
+                              onClose={handleCloseInspect}
+                            />
+                          )}
                         </div>
                       );
                     })}
                     {group.flowIds.length > visibleFlowIds.length && (
-                      <div className="np-apps-flow-card" style={{ opacity: 0.75, fontStyle: "italic" }}>
-                        <span className="np-apps-flow-card__id">
+                      <div className="np-apps-flow-card">
+                        <span className="np-apps-flow-card__id" style={{ opacity: 0.85, fontStyle: "italic" }}>
                           <span className="np-apps-flow-card__id-gem" aria-hidden="true" />
                           {t("more_active_flows", { count: group.flowIds.length - visibleFlowIds.length })}
                         </span>
+                        <button
+                          type="button"
+                          className="np-apps-flow-card__inspect"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowAllFlows(true);
+                          }}
+                          aria-expanded={showAllFlows}
+                        >
+                          {t("show_all_flows", { count: group.flowIds.length })}
+                        </button>
+                      </div>
+                    )}
+                    {showAllFlows && group.flowIds.length > 24 && (
+                      <div className="np-apps-flow-card">
+                        <button
+                          type="button"
+                          className="np-apps-flow-card__inspect"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowAllFlows(false);
+                          }}
+                          aria-expanded={showAllFlows}
+                        >
+                          {t("show_fewer_flows")}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -687,6 +576,195 @@ export function ProcessRow({
         </tr>
       )}
     </>
+  );
+}
+
+interface FlowInspectionPlateProps {
+  flowId: number;
+  group: GroupedProcess;
+  onClose: () => void;
+}
+
+function FlowInspectionPlate({ flowId, group, onClose }: FlowInspectionPlateProps) {
+  const { t } = useTranslation(["apps", "common"]);
+  const [liveFlow, setLiveFlow] = useState<FlowDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    query({ kind: "getFlow", flow_id: flowId })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.kind === "flowDetail") {
+          setLiveFlow(res.flow);
+        }
+      })
+      .catch(() => {
+        // Keep honest snapshot/Unavailable fallback when backend flow store is unreachable
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [flowId]);
+
+  const fallback = useMemo(() => resolveFlowDetails(flowId, group, t), [flowId, group, t]);
+
+  const sourceAddress = liveFlow ? liveFlow.srcIp : fallback.sourceAddress;
+  const sourcePort = liveFlow ? liveFlow.srcPort : fallback.sourcePort;
+  const destinationAddress = liveFlow ? liveFlow.dstIp : fallback.destinationAddress;
+  const destinationPort = liveFlow ? liveFlow.dstPort : fallback.destinationPort;
+  const sourceSocket = liveFlow ? formatSocketAddr(liveFlow.srcIp, liveFlow.srcPort) : fallback.sourceSocket;
+  const destinationSocket = liveFlow ? formatSocketAddr(liveFlow.dstIp, liveFlow.dstPort) : fallback.destinationSocket;
+  const protocol = liveFlow
+    ? liveFlow.l7Proto && liveFlow.l7Proto !== "Unknown"
+      ? `${liveFlow.l4Proto} / ${liveFlow.l7Proto}`
+      : liveFlow.l4Proto
+    : fallback.protocol;
+  const state = liveFlow ? liveFlow.state : fallback.state;
+  const fiveTuple = liveFlow
+    ? `${sourceSocket} → ${destinationSocket} (${protocol})`
+    : fallback.fiveTuple;
+  const bytes = liveFlow ? liveFlow.bytes : fallback.bytes;
+  const packets = liveFlow ? liveFlow.packets : fallback.packets;
+  const rttEstimate = liveFlow
+    ? liveFlow.rttMs != null && Number.isFinite(liveFlow.rttMs)
+      ? `${liveFlow.rttMs.toFixed(1)} ms`
+      : "Unavailable"
+    : fallback.rttEstimate;
+
+  return (
+    <div
+      id={`flow-inspection-plate-${flowId}`}
+      className="np-apps-inspection-plate"
+      role="region"
+      aria-label={t("inspection_details_aria", { flowId })}
+      data-testid="flow-inspection-plate"
+    >
+      <div className="np-apps-inspection-plate__header">
+        <div className="np-apps-inspection-plate__title-wrap">
+          <Icon name="search" style={{ width: "14px", height: "14px", color: "var(--np-accent)" }} />
+          <span className="np-apps-inspection-plate__title">
+            {t("inspection_plate_title", { flowId })}
+          </span>
+          <span className="np-apps-conduit-badge np-apps-conduit-badge--protocol">
+            {protocol}
+          </span>
+          <span className="np-apps-badge np-apps-badge--high" data-testid="flow-state-badge">
+            {state}
+          </span>
+          {loading && (
+            <span className="np-apps-inspection-plate__label" aria-live="polite">
+              …
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          className="np-apps-inspection-plate__close"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+          }}
+          aria-label={t("close_flow_inspection")}
+        >
+          <Icon name="close" style={{ width: "12px", height: "12px" }} />
+        </button>
+      </div>
+
+      {/* 5-Tuple Summary Ribbon */}
+      <div className="np-apps-inspection-plate__tuple-ribbon" data-testid="flow-5tuple">
+        <span className="np-apps-inspection-plate__label">{t("five_tuple_label")}</span>
+        <code className="np-apps-inspection-plate__code">{fiveTuple}</code>
+      </div>
+
+      {/* Grid of Socket Addresses and Metrics */}
+      <div className="np-apps-inspection-plate__grid">
+        {/* Source Socket Address */}
+        <div className="np-apps-inspection-plate__card">
+          <div className="np-apps-inspection-plate__field-label">{t("source_socket_address")}</div>
+          <div className="np-apps-inspection-plate__socket-addr" data-testid="flow-source-socket">
+            {sourceSocket}
+          </div>
+          <div className="np-apps-inspection-plate__subfields">
+            <span>{t("address_label")} <strong>{sourceAddress}</strong></span>
+            <span>{t("port_label")} <strong>{sourcePort ?? "—"}</strong></span>
+          </div>
+        </div>
+
+        {/* Destination Socket Address */}
+        <div className="np-apps-inspection-plate__card">
+          <div className="np-apps-inspection-plate__field-label">{t("destination_socket_address")}</div>
+          <div className="np-apps-inspection-plate__socket-addr" data-testid="flow-destination-socket">
+            {destinationSocket}
+          </div>
+          <div className="np-apps-inspection-plate__subfields">
+            <span>{t("address_label")} <strong>{destinationAddress}</strong></span>
+            <span>{t("port_label")} <strong>{destinationPort ?? "—"}</strong></span>
+            {liveFlow && liveFlow.dstHostnames.length > 0 && (
+              <span data-testid="flow-hostnames">
+                {liveFlow.dstHostnames.join(", ")}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Connection State & Classification */}
+        <div className="np-apps-inspection-plate__card">
+          <div className="np-apps-inspection-plate__field-label">{t("state_classification")}</div>
+          <div className="np-apps-inspection-plate__value" data-testid="flow-state">
+            {state}
+          </div>
+          <div className="np-apps-inspection-plate__subfields">
+            <span>{t("protocol_label")} <strong>{protocol}</strong></span>
+            <span>{t("direction_label")} <strong>{fallback.direction}</strong></span>
+            <span>{t("classification_label")} <strong>{fallback.classification}</strong></span>
+            {liveFlow && (
+              <>
+                <span data-testid="flow-retransmits">
+                  Retransmits: <strong>{liveFlow.retransmits}</strong>
+                </span>
+                <span data-testid="flow-loss-indicators">
+                  Loss: <strong>{liveFlow.lossIndicators}</strong>
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Flow Metrics: Bytes, Packets, RTT */}
+        <div className="np-apps-inspection-plate__card">
+          <div className="np-apps-inspection-plate__field-label">{t("flow_metrics")}</div>
+          <div className="np-apps-inspection-plate__metrics-row">
+            <div className="np-apps-inspection-plate__metric">
+              <span className="np-apps-inspection-plate__metric-label">{t("metric_bytes")}</span>
+              <span className="np-apps-inspection-plate__metric-value" data-testid="flow-bytes">
+                {bytes !== null
+                  ? `${humanBytes(bytes)} (${bytes.toLocaleString()} B)`
+                  : "Unavailable"}
+              </span>
+            </div>
+            <div className="np-apps-inspection-plate__metric">
+              <span className="np-apps-inspection-plate__metric-label">{t("metric_packets")}</span>
+              <span className="np-apps-inspection-plate__metric-value" data-testid="flow-packets">
+                {packets !== null
+                  ? packets.toLocaleString()
+                  : "Unavailable"}
+              </span>
+            </div>
+            <div className="np-apps-inspection-plate__metric">
+              <span className="np-apps-inspection-plate__metric-label">{t("metric_rtt")}</span>
+              <span className="np-apps-inspection-plate__metric-value" data-testid="flow-rtt">
+                {rttEstimate}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

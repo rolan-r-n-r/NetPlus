@@ -1,10 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { Button, Input } from "@netpulse/components";
+import type { SessionSummary } from "@netpulse/contract";
 import { parseSessionId } from "../../hooks/useCompareController";
 
 export interface CompareControlsProps {
   sessionA: number;
   sessionB: number;
+  sessions?: SessionSummary[];
   onSessionAChange: (val: number) => void;
   onSessionBChange: (val: number) => void;
   onSwap: () => void;
@@ -15,6 +17,7 @@ export interface CompareControlsProps {
 export function CompareControls({
   sessionA,
   sessionB,
+  sessions = [],
   onSessionAChange,
   onSessionBChange,
   onSwap,
@@ -35,16 +38,17 @@ export function CompareControls({
         disabled={isComparing}
       >
         <div style={{ flex: "1 1 200px" }}>
-          <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 600, color: "var(--np-subtext)", marginBottom: "0.35rem" }}>
+          <label htmlFor="compare-session-a" style={{ display: "block", fontSize: "var(--np-fs-xs)", fontWeight: 600, color: "var(--np-text-dim)", marginBottom: "0.35rem" }}>
             {t("select_baseline")}
           </label>
           <Input
+            id="compare-session-a"
+            list="compare-session-options"
             type="number"
             min={1}
             value={sessionA}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => onSessionAChange(parseSessionId(e.target.value))}
             placeholder={t("select_baseline")}
-            aria-label={t("select_baseline")}
           />
         </div>
 
@@ -59,16 +63,17 @@ export function CompareControls({
         </div>
 
         <div style={{ flex: "1 1 200px" }}>
-          <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 600, color: "var(--np-subtext)", marginBottom: "0.35rem" }}>
+          <label htmlFor="compare-session-b" style={{ display: "block", fontSize: "var(--np-fs-xs)", fontWeight: 600, color: "var(--np-text-dim)", marginBottom: "0.35rem" }}>
             {t("select_target")}
           </label>
           <Input
+            id="compare-session-b"
+            list="compare-session-options"
             type="number"
             min={1}
             value={sessionB}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => onSessionBChange(parseSessionId(e.target.value))}
             placeholder={t("select_target")}
-            aria-label={t("select_target")}
           />
         </div>
 
@@ -78,6 +83,15 @@ export function CompareControls({
           </Button>
         </div>
       </fieldset>
+      {sessions.length > 0 && (
+        <datalist id="compare-session-options">
+          {sessions.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.domain ? `#${s.id} — ${s.domain}` : `#${s.id}`}
+            </option>
+          ))}
+        </datalist>
+      )}
     </form>
   );
 }

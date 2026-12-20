@@ -20,7 +20,7 @@ export function RecordingCard({ rec }: RecordingCardProps) {
     <Card as="article" className="np-recording">
       <header className="np-recording__head">
         <h3 className="np-recording__title" style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-          <Icon name="recordings" style={{ width: "16px", height: "16px", color: "var(--np-accent, #2fe0d6)" }} />
+          <Icon name="recordings" style={{ width: "16px", height: "16px", color: "var(--np-accent)" }} />
           <span>{t("card.title", { id: rec.id })}</span>
         </h3>
 

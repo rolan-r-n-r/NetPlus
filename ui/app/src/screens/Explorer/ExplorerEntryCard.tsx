@@ -88,6 +88,7 @@ export function ExplorerEntryCard({
                 style={{ color: "var(--np-accent)", textDecoration: "underline" }}
               >
                 RFC {rfc}
+                <span className="np-sr-only"> (opens in new tab)</span>
               </a>
             </span>
           ))}

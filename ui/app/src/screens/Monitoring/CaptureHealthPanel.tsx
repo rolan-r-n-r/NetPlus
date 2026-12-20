@@ -10,10 +10,10 @@ export function CaptureHealthPanel({ health }: CaptureHealthPanelProps) {
 
   const severityColor =
     health.severity === "healthy"
-      ? "var(--np-sem-nominal, #10b981)"
+      ? "var(--np-sem-nominal)"
       : health.severity === "warning"
-      ? "var(--np-sem-investigate, #f59e0b)"
-      : "var(--np-sem-failure, #ef4444)";
+      ? "var(--np-sem-investigate)"
+      : "var(--np-sem-failure)";
 
   const severityBg =
     health.severity === "healthy"
@@ -24,7 +24,7 @@ export function CaptureHealthPanel({ health }: CaptureHealthPanelProps) {
 
   return (
     <section className="np-capture-health-panel" aria-label={t("capture_health")}>
-      <h3 className="np-capture-health-panel__title">{t("capture_health")}</h3>
+      <h2 className="np-capture-health-panel__title">{t("capture_health")}</h2>
 
       <div className="np-capture-health-wells">
         {/* Well 1: Buffer Usage & Inset Level Gauge */}
@@ -34,7 +34,7 @@ export function CaptureHealthPanel({ health }: CaptureHealthPanelProps) {
             <span
               style={{
                 fontFamily: "var(--np-font-mono)",
-                fontSize: "11px",
+                fontSize: "var(--np-fs-2xs)",
                 fontWeight: 700,
                 color: severityColor,
               }}
@@ -54,7 +54,7 @@ export function CaptureHealthPanel({ health }: CaptureHealthPanelProps) {
               aria-valuemax={100}
               aria-valuetext={`${health.bufferPercent}%`}
               style={{
-                width: `${Math.min(100, Math.max(2, health.bufferPercent))}%`,
+                width: `${Math.min(100, Math.max(0, health.bufferPercent))}%`,
                 backgroundColor: severityColor,
               }}
             />
@@ -75,7 +75,7 @@ export function CaptureHealthPanel({ health }: CaptureHealthPanelProps) {
               style={{
                 padding: "2px 7px",
                 borderRadius: "var(--np-radius-pill)",
-                fontSize: "9px",
+                fontSize: "var(--np-fs-2xs)",
                 fontFamily: "var(--np-font-mono)",
                 fontWeight: 700,
                 textTransform: "uppercase",
@@ -125,12 +125,12 @@ export function CaptureHealthPanel({ health }: CaptureHealthPanelProps) {
                 style={{
                   padding: "2px 7px",
                   borderRadius: "var(--np-radius-pill)",
-                  fontSize: "9px",
+                  fontSize: "var(--np-fs-2xs)",
                   fontFamily: "var(--np-font-mono)",
                   fontWeight: 700,
                   textTransform: "uppercase",
                   background: "var(--np-finding-soft)",
-                  color: "var(--np-sem-failure, #ef4444)",
+                  color: "var(--np-sem-failure)",
                 }}
               >
                 {t("capture_health_panel.loss_detected", "Loss Detected")}
@@ -140,12 +140,12 @@ export function CaptureHealthPanel({ health }: CaptureHealthPanelProps) {
                 style={{
                   padding: "2px 7px",
                   borderRadius: "var(--np-radius-pill)",
-                  fontSize: "9px",
+                  fontSize: "var(--np-fs-2xs)",
                   fontFamily: "var(--np-font-mono)",
                   fontWeight: 700,
                   textTransform: "uppercase",
                   background: "var(--np-good-soft)",
-                  color: "var(--np-sem-nominal, #10b981)",
+                  color: "var(--np-sem-nominal)",
                 }}
               >
                 {t("capture_health_panel.zero_loss", "Zero Loss")}
@@ -157,7 +157,7 @@ export function CaptureHealthPanel({ health }: CaptureHealthPanelProps) {
             <span
               className="np-capture-health-well__val"
               style={{
-                color: health.drops > 0 ? "var(--np-sem-failure, #ef4444)" : "var(--np-text)",
+                color: health.drops > 0 ? "var(--np-sem-failure)" : "var(--np-text)",
               }}
             >
               {health.drops.toLocaleString()}

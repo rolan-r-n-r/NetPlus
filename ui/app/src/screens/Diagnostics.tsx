@@ -52,7 +52,7 @@ export function DiagnosticsScreen() {
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && !isAnyBusy) {
-      void actions.runPing();
+      void actions.runDeepDiagnostics();
     }
   };
 
@@ -160,6 +160,18 @@ export function DiagnosticsScreen() {
           >
             {t("bufferbloat_btn")}
           </Button>
+
+          {/* Cancel active deep diagnostic run */}
+          {busy.deep && (
+            <Button
+              variant="standard"
+              onClick={actions.cancelActive}
+              aria-label={t("cancel_btn", { defaultValue: "Cancel" })}
+            >
+              <Icon name="close" style={{ width: "14px", height: "14px", marginRight: "4px" }} />
+              {t("cancel_btn", { defaultValue: "Cancel" })}
+            </Button>
+          )}
 
           {/* Utility Action */}
           {hasAnyResults && (

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import type { PageJourney, SessionSummary } from "@netpulse/contract";
 import { query } from "../ipc";
 import { useStore } from "../state/store";
@@ -21,11 +21,22 @@ export function useJourneyController() {
   const [storedSessions, setStoredSessions] = useState<SessionSummary[]>([]);
   const [journey, setJourney] = useState<PageJourney | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [isSwitching, setIsSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedStageIndex, setSelectedStageIndex] = useState<number | null>(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
+  const reqSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+  const lastSessionsFetchRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // Debounce search query (200ms)
   useEffect(() => {
@@ -33,21 +44,34 @@ export function useJourneyController() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Authoritatively discover sessions from IPC on mount and on capture updates
-  const fetchSessions = useCallback(async () => {
+  // Authoritatively discover sessions from IPC on mount and throttled on snapshot updates
+  const fetchSessions = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && lastSessionsFetchRef.current > 0 && now - lastSessionsFetchRef.current < 3000) {
+      return;
+    }
+    lastSessionsFetchRef.current = now;
     try {
       const res = await query({ kind: "listSessions" });
-      if (res.kind === "sessions") {
+      if (mountedRef.current && res.kind === "sessions") {
         setStoredSessions(res.sessions);
       }
-    } catch {
-      // Gracefully ignore in offline or test environments
+    } catch (e) {
+      if (mountedRef.current) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     }
   }, []);
 
   useEffect(() => {
-    fetchSessions();
-  }, [fetchSessions, snapshotSequence, feed]);
+    void fetchSessions(true);
+  }, [fetchSessions]);
+
+  useEffect(() => {
+    if (snapshotSequence > 0) {
+      void fetchSessions(false);
+    }
+  }, [fetchSessions, snapshotSequence]);
 
   // Extract sessions list from authoritative stored sessions merged with feed evidence
   const sessions = useMemo<JourneySessionOption[]>(() => {
@@ -117,14 +141,18 @@ export function useJourneyController() {
     );
   }, [sessions, debouncedSearch]);
 
-  // Fetch page journey for active session
+  // Fetch page journey for active session (keeps toolbar mounted during session switches)
   const fetchJourney = useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     if (activeSessionId === null) {
-      setJourney(null);
-      setLoaded(true);
+      if (mountedRef.current) {
+        setJourney(null);
+        setLoaded(true);
+        setIsSwitching(false);
+      }
       return;
     }
-    setLoaded(false);
+    setIsSwitching(true);
     setError(null);
     try {
       const res = await query({
@@ -132,14 +160,19 @@ export function useJourneyController() {
         session_id: activeSessionId,
         depth,
       });
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
       if (res.kind === "pageJourney") {
         setJourney(res.journey);
         setSelectedStageIndex(0);
       }
     } catch (e) {
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoaded(true);
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setLoaded(true);
+        setIsSwitching(false);
+      }
     }
   }, [activeSessionId, depth]);
 
@@ -149,7 +182,7 @@ export function useJourneyController() {
   }, [fetchJourney]);
 
   const refetch = useCallback(async () => {
-    await fetchSessions();
+    await fetchSessions(true);
     await fetchJourney();
   }, [fetchSessions, fetchJourney]);
 
@@ -191,6 +224,7 @@ export function useJourneyController() {
   return {
     journey,
     loaded,
+    isSwitching,
     error,
     activeSessionId,
     selectedSessionId,

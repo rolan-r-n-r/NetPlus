@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { EmptyState, Notice, Skeleton } from "@netpulse/components";
+import { Button, EmptyState, Notice, Skeleton } from "@netpulse/components";
 import { Icon } from "../icons";
 import { IncidentTimelineViz } from "@netpulse/viz";
 import { useSecurityController, getFindingKey } from "../hooks/useSecurityController";
@@ -25,6 +25,7 @@ export function Security() {
     markExpected,
     unmarkExpected,
     summary,
+    refresh,
     announcement,
   } = useSecurityController();
 
@@ -48,25 +49,45 @@ export function Security() {
   return (
     <section className="np-security" aria-label={t("common:navigation.security") || t("title")}>
       {/* Screen Reader Live Region */}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
+      <div className="np-sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
-      <h2 style={{ fontSize: "1.35rem", fontWeight: 700, margin: "0 0 0.4rem 0", color: "var(--np-text, #e2e8f0)" }}>
-        {t("title")}
-      </h2>
-      <p style={{ fontSize: "0.9rem", color: "var(--np-subtext, #94a3b8)", margin: "0 0 1.25rem 0" }}>
-        {t("desc")}
-      </p>
+      <header style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "var(--np-3)", marginBottom: "var(--np-4)", flexWrap: "wrap" }}>
+        <div>
+          <h1 style={{ fontSize: "var(--np-fs-xl)", fontWeight: 650, margin: "0 0 0.25rem 0", color: "var(--np-text)" }}>
+            {t("title")}
+          </h1>
+          <p style={{ fontSize: "var(--np-fs-sm)", color: "var(--np-text-dim)", margin: 0 }}>
+            {t("desc")}
+          </p>
+        </div>
+        <Button variant="secondary" size="sm" onClick={() => void refresh()}>
+          {t("common:actions.refresh")}
+        </Button>
+      </header>
 
-      {notice && <Notice message={notice} level="error" onDismiss={() => setNotice(null)} />}
+      {notice && (
+        <Notice
+          message={notice}
+          level="error"
+          onDismiss={() => setNotice(null)}
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void refresh()}>
+              {t("common:actions.refresh")}
+            </Button>
+          }
+        />
+      )}
 
       {findings.length === 0 ? (
-        <EmptyState
-          icon={<Icon name="security" />}
-          title="Zero Anomalies Detected"
-          description={t("empty")}
-        />
+        notice ? null : (
+          <EmptyState
+            icon={<Icon name="security" />}
+            title="Zero Anomalies Detected"
+            description={t("empty")}
+          />
+        )
       ) : (
         <>
           {/* Summary KPI Cards */}

@@ -33,6 +33,11 @@
     "incomplete": "Incompleto",
     "safe_notice": "Sin cargas útiles de paquetes — seguro para compartir en enseñanza y reportes de errores.",
     "payload_notice": "Contiene cargas útiles de paquetes.",
-    "version_pins": "Determinismo · versiones de componentes"
+    "version_pins": "Determinismo · versiones de componentes",
+    "pin_engine": "Motor",
+    "pin_decoder": "Decodificador",
+    "pin_intel": "Inteligencia",
+    "pin_ai": "IA",
+    "pin_content": "Contenido"
   }
 }

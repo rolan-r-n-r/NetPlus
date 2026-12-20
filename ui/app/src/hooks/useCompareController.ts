@@ -1,5 +1,5 @@
-import { useState, useCallback } from "react";
-import type { SessionDiff } from "@netpulse/contract";
+import { useState, useCallback, useRef, useEffect } from "react";
+import type { SessionDiff, SessionSummary } from "@netpulse/contract";
 import { query } from "../ipc";
 
 export function parseSessionId(input: string): number {
@@ -65,13 +65,45 @@ export function computeDirectionalDiff(
   };
 }
 
+function parseCompareHashParams(): { a: number; b: number } {
+  if (typeof window === "undefined") return { a: 1, b: 2 };
+  const hash = window.location.hash || "";
+  const qIdx = hash.indexOf("?");
+  if (qIdx === -1) return { a: 1, b: 2 };
+  const params = new URLSearchParams(hash.slice(qIdx + 1));
+  const a = parseSessionId(params.get("a") ?? "");
+  const b = parseSessionId(params.get("b") ?? "");
+  return { a: a > 0 ? a : 1, b: b > 0 ? b : 2 };
+}
+
 export function useCompareController() {
-  const [sessionA, setSessionA] = useState<number>(1);
-  const [sessionB, setSessionB] = useState<number>(2);
+  const initial = parseCompareHashParams();
+  const [sessionA, setSessionA] = useState<number>(initial.a);
+  const [sessionB, setSessionB] = useState<number>(initial.b);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [diff, setDiff] = useState<SessionDiff | null>(null);
   const [isComparing, setIsComparing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const reqSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    void (async () => {
+      try {
+        const res = await query({ kind: "listSessions" });
+        if (mountedRef.current && res?.kind === "sessions" && Array.isArray(res.sessions)) {
+          setSessions(res.sessions);
+        }
+      } catch {
+        // Session picker suggestions are best-effort; manual ID entry stays available.
+      }
+    })();
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const runCompareWithIds = useCallback(
     async (a: number, b: number) => {
@@ -87,6 +119,7 @@ export function useCompareController() {
         return;
       }
 
+      const seq = ++reqSeqRef.current;
       setIsComparing(true);
       setAnnouncement(`Comparing Session #${a} vs Session #${b}...`);
 
@@ -97,38 +130,48 @@ export function useCompareController() {
           session_id_b: b,
         });
 
+        if (!mountedRef.current || seq !== reqSeqRef.current) return;
+
         if (res.kind === "sessionDiff") {
           const raw = res.diff;
-          const rawRtt = Number(raw.rttDeltaMs ?? -38.4);
-          const rawTtfb = Number(raw.ttfbDeltaMs ?? -22.0);
-          const rawProto = raw.protocolShift || "HTTP/1.1 (TCP) → HTTP/3 (QUIC)";
-
-          const computed = computeDirectionalDiff(a, b, rawRtt, rawTtfb, rawProto);
+          if (raw.rttDeltaMs == null || raw.ttfbDeltaMs == null) {
+            setDiff(null);
+            setNotice("Comparison response was incomplete (missing RTT/TTFB delta metrics).");
+            return;
+          }
+          const rawRtt = Number(raw.rttDeltaMs);
+          const rawTtfb = Number(raw.ttfbDeltaMs);
+          const rawProto = raw.protocolShift || "Unchanged";
+          const rttDeltaMs = Math.round(rawRtt * 10) / 10;
+          const ttfbDeltaMs = Math.round(rawTtfb * 10) / 10;
 
           const normalizedDiff: SessionDiff = {
             sessionIdA: a,
             sessionIdB: b,
-            rttDeltaMs: computed.rttDeltaMs,
-            ttfbDeltaMs: computed.ttfbDeltaMs,
-            protocolShift: computed.protocolShift,
-            semanticExplanation: computed.semanticExplanation,
-            confidence: String(raw.confidence || "MEDIUM").toUpperCase(),
+            rttDeltaMs,
+            ttfbDeltaMs,
+            protocolShift: rawProto,
+            semanticExplanation: raw.semanticExplanation || "",
+            confidence: String(raw.confidence || "UNAVAILABLE").toUpperCase(),
             evidence: Array.isArray(raw.evidence) ? raw.evidence : [],
           };
 
           setDiff(normalizedDiff);
           setAnnouncement(
-            `Comparison complete: RTT delta ${computed.rttDeltaMs}ms, TTFB delta ${computed.ttfbDeltaMs}ms.`
+            `Comparison complete: RTT delta ${rttDeltaMs}ms, TTFB delta ${ttfbDeltaMs}ms.`
           );
         } else {
           setNotice("Unexpected response kind from backend.");
         }
       } catch (e) {
+        if (!mountedRef.current || seq !== reqSeqRef.current) return;
         const errMsg = e instanceof Error ? e.message : String(e);
         setNotice(errMsg);
         setAnnouncement(`Comparison failed: ${errMsg}`);
       } finally {
-        setIsComparing(false);
+        if (seq === reqSeqRef.current) {
+          setIsComparing(false);
+        }
       }
     },
     []
@@ -164,6 +207,7 @@ export function useCompareController() {
     setSessionA,
     sessionB,
     setSessionB,
+    sessions,
     diff,
     isComparing,
     notice,

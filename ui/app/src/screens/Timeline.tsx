@@ -9,6 +9,7 @@ import { Icon } from "../icons";
 import { useTimelineController } from "../hooks/useTimelineController";
 import { TimeRibbon } from "@netpulse/viz";
 import { useEvidenceNavigation, type NavigationSource } from "../context/EvidenceNavigationContext";
+import { useStoreSelector } from "../state/store";
 import { TimelineSummary } from "./Timeline/TimelineSummary";
 import { TimelineFilters } from "./Timeline/TimelineFilters";
 import { TimelineInspector } from "./Timeline/TimelineInspector";
@@ -21,6 +22,7 @@ export interface TimelineProps {
 export function Timeline({ nowLabel, isHistorical }: TimelineProps = {}) {
   const { t } = useTranslation(["timeline", "common"]);
   const { navigateToEvidence } = useEvidenceNavigation();
+  const storeError = useStoreSelector((s) => s.error);
 
   const {
     events,
@@ -58,6 +60,13 @@ export function Timeline({ nowLabel, isHistorical }: TimelineProps = {}) {
       <div className="np-sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
+
+      {/* Backend Error Banner */}
+      {storeError && (
+        <div style={{ marginBottom: "1rem" }}>
+          <Notice level="error" message={storeError} />
+        </div>
+      )}
 
       {/* Highlight Filter Banner */}
       {highlightPacketId !== undefined && (
@@ -130,7 +139,10 @@ export function Timeline({ nowLabel, isHistorical }: TimelineProps = {}) {
                 highlightPacketId={highlightPacketId}
                 highlightTimestamp={highlightTimestamp}
                 selectedIndex={selectedEventIndex}
-                onSelectEvent={actions.selectEvent}
+                onSelectEvent={(_event, idx) => {
+                  const target = filteredEvents[idx];
+                  if (target) actions.selectEvent(target, idx);
+                }}
                 axisTicks={axisTicks}
               />
 

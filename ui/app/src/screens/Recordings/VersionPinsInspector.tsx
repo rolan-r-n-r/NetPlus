@@ -16,11 +16,11 @@ export function VersionPinsInspector({ versionPins }: VersionPinsInspectorProps)
         <span>{t("card.version_pins")}</span>
       </summary>
       <div className="np-recording__pins-grid">
-        <div><strong>Engine:</strong> <code>{versionPins.engine}</code></div>
-        <div><strong>Decoder:</strong> <code>{versionPins.decode}</code></div>
-        <div><strong>Intel:</strong> <code>{versionPins.intel}</code></div>
-        <div><strong>AI:</strong> <code>{versionPins.ai}</code></div>
-        <div><strong>Content:</strong> <code>{versionPins.content}</code></div>
+        <div><strong>{t("card.pin_engine")}:</strong> <code>{versionPins.engine}</code></div>
+        <div><strong>{t("card.pin_decoder")}:</strong> <code>{versionPins.decode}</code></div>
+        <div><strong>{t("card.pin_intel")}:</strong> <code>{versionPins.intel}</code></div>
+        <div><strong>{t("card.pin_ai")}:</strong> <code>{versionPins.ai}</code></div>
+        <div><strong>{t("card.pin_content")}:</strong> <code>{versionPins.content}</code></div>
       </div>
     </details>
   );

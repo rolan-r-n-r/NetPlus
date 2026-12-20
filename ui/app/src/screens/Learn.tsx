@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { EmptyState, Notice, Skeleton, Card, Button, Badge } from "@netpulse/components";
+import { EmptyState, Notice, Skeleton, Card, Button, Badge, Modal } from "@netpulse/components";
 import { Icon } from "../icons";
 import { useLearnController } from "../hooks/useLearnController";
 import { LearnSummaryKpis } from "./Learn/LearnSummaryKpis";
@@ -9,6 +10,7 @@ import { LessonWorkspace } from "./Learn/LessonWorkspace";
 
 export function Learn() {
   const { t } = useTranslation(["learn", "common"]);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const {
     filteredModules,
     allLessons,
@@ -47,11 +49,12 @@ export function Learn() {
   if (activeLessonId && activeLesson) {
     return (
       <section className="np-learn" aria-label={activeLesson.title}>
-        <div className="sr-only" aria-live="polite" aria-atomic="true">
+        <div className="np-sr-only" aria-live="polite" aria-atomic="true">
           {announcement}
         </div>
         {notice && <Notice message={notice} level="error" onDismiss={() => setNotice(null)} />}
         <LessonWorkspace
+          key={activeLesson.lesson_id}
           lesson={activeLesson}
           onBack={() => selectLesson(null)}
           onSubmitChoice={submitChoice}
@@ -75,12 +78,12 @@ export function Learn() {
   return (
     <section className="np-learn" aria-label={t("title")}>
       {/* Screen Reader Live Region */}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
+      <div className="np-sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
       <header className="np-learn__header" style={{ marginBottom: "1.5rem" }}>
-        <h2 className="np-learn__title">{t("title", { defaultValue: "Interactive Network Curriculum" })}</h2>
+        <h1 className="np-learn__title" style={{ fontSize: "var(--np-fs-xl)", margin: 0 }}>{t("title", { defaultValue: "Interactive Network Curriculum" })}</h1>
         <p className="np-learn__desc">
           {t("desc", {
             defaultValue:
@@ -106,8 +109,37 @@ export function Learn() {
             masteredCount={metrics.masteredCount}
             overallMasteryPct={metrics.overallMasteryPct}
             groundedPct={metrics.groundedPct}
-            onResetProgress={resetProgress}
+            onResetProgress={() => setConfirmResetOpen(true)}
           />
+
+          <Modal
+            open={confirmResetOpen}
+            onClose={() => setConfirmResetOpen(false)}
+            title={t("actions.reset_progress", { defaultValue: "Reset Training Progress" })}
+            footer={
+              <div style={{ display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}>
+                <Button variant="standard" onClick={() => setConfirmResetOpen(false)}>
+                  {t("common:actions.cancel", { defaultValue: "Cancel" })}
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setConfirmResetOpen(false);
+                    void resetProgress();
+                  }}
+                >
+                  {t("actions.confirm_reset", { defaultValue: "Reset Progress" })}
+                </Button>
+              </div>
+            }
+          >
+            <p style={{ margin: 0, color: "var(--np-text-dim)" }}>
+              {t("reset_confirm_body", {
+                defaultValue:
+                  "This clears your completed lessons and mastery scores stored on this device.",
+              })}
+            </p>
+          </Modal>
 
           {/* 2. Recommended Next Lesson Banner */}
           {nextRecommendedLesson && (

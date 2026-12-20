@@ -9,11 +9,13 @@ import type {
 } from "@netpulse/contract";
 import { command, query } from "../ipc";
 import { useDisclosure } from "../modes/DisclosureContext";
+import { useOptionalEvidenceNavigation } from "../context/EvidenceNavigationContext";
 
 export type LevelFilter = "all" | ProjectionDepth;
 
 export function useLearnController() {
   const { setDepth } = useDisclosure();
+  const evidenceNav = useOptionalEvidenceNavigation();
 
   const [modules, setModules] = useState<CurriculumModule[]>([]);
   const [summary, setSummary] = useState<LearningProgress | null>(null);
@@ -68,6 +70,15 @@ export function useLearnController() {
   useEffect(() => {
     void fetchCurriculum();
   }, [fetchCurriculum]);
+
+  // Honor deep-link navigation target from Explorer (or elsewhere)
+  useEffect(() => {
+    const target = evidenceNav?.navigationTarget;
+    if (target && target.screen === "learn" && target.lessonId) {
+      setActiveLessonId(target.lessonId);
+      evidenceNav?.clearNavigationTarget();
+    }
+  }, [evidenceNav]);
 
   // Load lesson detail when activeLessonId changes
   const fetchLessonDetail = useCallback(

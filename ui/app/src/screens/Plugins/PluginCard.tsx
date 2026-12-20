@@ -24,7 +24,7 @@ export function PluginCard({ p, busy, onToggle, onConfigure, onReset }: PluginCa
       <header className="np-plugin__head">
         <div className="np-plugin__title-group">
           <h3 className="np-plugin__name" style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
-            <Icon name="plugins" style={{ width: "16px", height: "16px", color: "var(--np-accent, #2fe0d6)", flexShrink: 0 }} />
+            <Icon name="plugins" style={{ width: "16px", height: "16px", color: "var(--np-accent)", flexShrink: 0 }} />
             <span>{p.name}</span>
           </h3>
           <span className="np-plugin__type-badge">

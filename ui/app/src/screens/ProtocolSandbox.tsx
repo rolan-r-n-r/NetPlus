@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { Notice, Skeleton } from "@netpulse/components";
+import { Notice, Skeleton, Badge } from "@netpulse/components";
+import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { useSandboxController } from "../hooks/useSandboxController";
 import { LayerBuilder } from "./Sandbox/LayerBuilder";
 import { HexViewer } from "./Sandbox/HexViewer";
@@ -24,12 +25,15 @@ export function ProtocolSandboxScreen() {
   return (
     <section className="np-sandbox" aria-labelledby="protocol-sandbox-title">
       {/* Screen Reader Live Region */}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
+      <div className="np-sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
-      <h2 id="protocol-sandbox-title">{t("title")}</h2>
-      <p className="np-sandbox__desc" style={{ color: "var(--np-subtext)", marginBottom: "1.25rem" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.25rem" }}>
+        <h1 id="protocol-sandbox-title" style={{ margin: 0, fontSize: "var(--np-fs-xl)", color: "var(--np-text)" }}>{t("title")}</h1>
+        <ProvenanceBadge kind="stub" label="Static Mock Inspector" />
+      </div>
+      <p className="np-sandbox__desc" style={{ color: "var(--np-text-dim)", marginBottom: "1.25rem" }}>
         {t("desc")}
       </p>
 
@@ -45,6 +49,7 @@ export function ProtocolSandboxScreen() {
         onMoveLayer={actions.moveLayer}
         onLoadPreset={actions.loadPreset}
         onInspect={() => void actions.inspectPacket()}
+        onReset={actions.resetStack}
         isBuilding={isBuilding}
       />
 
@@ -60,6 +65,21 @@ export function ProtocolSandboxScreen() {
         </div>
       ) : inspection ? (
         <div className="np-sandbox__inspection-results">
+          {inspection.layers && inspection.layers.length > 0 && (
+            <div className="np-sandbox__card" aria-label="Decoded layers" style={{ marginBottom: "1rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                <span style={{ fontSize: "var(--np-fs-xs)", fontWeight: 600, color: "var(--np-text-dim)" }}>
+                  Decoded Stack:
+                </span>
+                {inspection.layers.map((layer, idx) => (
+                  <Badge key={`${layer}-${idx}`} variant="tone" tone="accent">
+                    {layer}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Wireshark Hex Dump Viewer */}
           <HexViewer
             rawHex={inspection.rawHex}

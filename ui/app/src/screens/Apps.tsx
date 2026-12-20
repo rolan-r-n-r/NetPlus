@@ -3,12 +3,14 @@ import { useTranslation } from "react-i18next";
 import { EmptyState, Notice, Skeleton } from "@netpulse/components";
 import { Icon } from "../icons";
 import { useAppsController } from "../hooks/useAppsController";
+import { useStoreSelector } from "../state/store";
 import { AppsSummary } from "./Apps/AppsSummary";
 import { AppsFilters } from "./Apps/AppsFilters";
 import { ProcessRow } from "./Apps/ProcessRow";
 
 export function Apps() {
   const { t } = useTranslation(["apps", "common"]);
+  const storeError = useStoreSelector((s) => s.error);
 
   const {
     rows,
@@ -114,7 +116,13 @@ export function Apps() {
       </header>
 
       {/* Error Notice Banner */}
-      <Notice message={notice} onDismiss={() => setNotice(null)} />
+      {(notice || storeError) && (
+        <Notice
+          level="error"
+          message={notice ?? storeError}
+          onDismiss={notice ? () => setNotice(null) : undefined}
+        />
+      )}
 
       {/* Filtered Target Flow Banner */}
       {targetFlowId !== null && (

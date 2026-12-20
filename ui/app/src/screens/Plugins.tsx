@@ -4,7 +4,8 @@ import { Icon } from "../icons";
 import { usePluginsController } from "../hooks/usePluginsController";
 import { PluginsSummaryKpis } from "./Plugins/PluginsSummaryKpis";
 import { PluginsFilters } from "./Plugins/PluginsFilters";
-import { ZeroEgressBadge } from "./Plugins/ZeroEgressBadge";
+import { ZeroEgressBadge } from "../components/ZeroEgressBadge";
+import { Button } from "@netpulse/components";
 import { PluginCard } from "./Plugins/PluginCard";
 
 export function Plugins() {
@@ -31,18 +32,18 @@ export function Plugins() {
   return (
     <section className="np-plugins" aria-label={t("title")}>
       {/* Screen Reader Live Region */}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
+      <div className="np-sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
       <header className="np-plugins__header">
-        <h2 className="np-plugins__title">{t("title")}</h2>
+        <h1 className="np-plugins__title" style={{ fontSize: "var(--np-fs-xl)", margin: 0 }}>{t("title")}</h1>
         <p className="np-plugins__desc">{t("desc")}</p>
       </header>
 
       {notice && <Notice message={notice} level="error" onDismiss={() => setNotice?.(null)} />}
 
-      <ZeroEgressBadge />
+      <ZeroEgressBadge title={t("zero_egress_badge")} variant="compact" />
 
       {!loaded ? (
         <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }} aria-busy="true">
@@ -69,17 +70,30 @@ export function Plugins() {
           {/* Type Filter Chips with Counts */}
           <PluginsFilters filter={filter} counts={counts} onFilterChange={setFilter} />
 
-          {/* Plugin Descriptor Cards */}
-          {safePlugins.map((p, idx) => (
-            <PluginCard
-              key={p?.name || idx}
-              p={p}
-              busy={busyName === p?.name}
-              onToggle={(enable) => void togglePlugin?.(p?.name, enable)}
-              onConfigure={(config) => configurePlugin(p.name, config)}
-              onReset={() => resetPlugin(p.name)}
+          {/* Plugin Descriptor Cards or Empty-Filter State */}
+          {safePlugins.length > 0 ? (
+            safePlugins.map((p, idx) => (
+              <PluginCard
+                key={p?.name || idx}
+                p={p}
+                busy={busyName === p?.name}
+                onToggle={(enable) => void togglePlugin?.(p?.name, enable)}
+                onConfigure={(config) => configurePlugin(p.name, config)}
+                onReset={() => resetPlugin(p.name)}
+              />
+            ))
+          ) : (
+            <EmptyState
+              compact
+              title={t("no_filter_matches", { defaultValue: "No matching plugins" })}
+              description={t("empty.subtitle")}
+              action={
+                <Button variant="secondary" onClick={() => setFilter("all")}>
+                  {t("common:actions.show_all", { defaultValue: "Show all" })}
+                </Button>
+              }
             />
-          ))}
+          )}
         </>
       )}
     </section>

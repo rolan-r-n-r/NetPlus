@@ -12,7 +12,7 @@ export interface HexViewerProps {
 export function HexViewer({ rawHex, onCopyHex, onCopyJson, toast }: HexViewerProps) {
   const { t } = useTranslation(["sandbox"]);
   const hexRows = formatHexDump(rawHex);
-  const totalBytes = Math.floor(rawHex.length / 2);
+  const totalBytes = Math.floor(rawHex.replace(/[^0-9a-fA-F]/g, "").length / 2);
 
   return (
     <article className="np-sandbox__card" aria-label={t("raw_hex")}>

@@ -199,7 +199,9 @@
     },
     "latency": {
       "awaiting": "Awaiting ICMP samples...",
-      "loss_jitter": "Loss: {{loss}}% · Jitter: {{jitter}}ms"
+      "loss_jitter": "Loss: {{loss}}% · Jitter: {{jitter}}ms",
+      "loss_stddev": "Loss: {{loss}}% · Stddev: {{stddev}}ms",
+      "loss_only": "Loss: {{loss}}%"
     },
     "categories": {
       "dns": "DNS",

@@ -1,6 +1,41 @@
 {
   "title": "Configuración",
+  "subtitle": "Gestiona apariencia, idioma, nivel de detalle, postura de privacidad y diagnósticos locales del sistema.",
+  "tabs": {
+    "appearance": "Apariencia",
+    "privacy": "Privacidad e IA",
+    "system": "Sistema y API"
+  },
   "language_section": "Idioma y Localización",
+  "language_desc": "Elige el idioma de la interfaz para etiquetas, ayudas y explicaciones.",
   "disclosure_section": "Nivel de Detalle",
-  "theme_section": "Tema y Apariencia"
+  "disclosure_desc": "Controla cuánto detalle de protocolo se muestra de forma predeterminada.",
+  "theme_section": "Tema y Apariencia",
+  "theme_desc": "Cambia entre modo claro nítido, modo oscuro observatorio o seguir al sistema operativo.",
+  "themes": {
+    "light": "Claro",
+    "dark": "Oscuro",
+    "system": "Sistema"
+  },
+  "privacy": {
+    "title": "Garantía de Cero Salida",
+    "desc": "Toda la decodificación, atribución, progreso de aprendizaje y almacenamiento permanecen en este dispositivo. No se envía telemetría externa.",
+    "ai_label": "Motor del Asistente IA",
+    "ai_local": "Plantilla Local (sin salida de red)"
+  },
+  "system": {
+    "title": "Diagnósticos del Motor y Contrato",
+    "api_version": "Versión de Contrato API",
+    "engine_version": "Versión del Motor",
+    "status": "Estado del Backend",
+    "active_flows": "Flujos Activos",
+    "active_sessions": "Sesiones Activas",
+    "capture_state": "Estado de Captura",
+    "recording_state": "Estado de Grabación",
+    "recording_active": "Grabando",
+    "recording_idle": "Inactiva",
+    "capturing": "Activa",
+    "standby": "En espera",
+    "unavailable": "Backend no disponible en la vista previa del navegador."
+  }
 }

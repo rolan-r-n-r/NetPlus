@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import type { DiagnosticSeverity, PacketInspection } from "@netpulse/contract";
 import { query } from "../ipc";
 
@@ -151,19 +151,46 @@ export function useSandboxController() {
     [inspectPacket]
   );
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToast(msg);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3000);
+  }, []);
+
   const copyHex = useCallback(() => {
     if (!inspection?.rawHex) return;
-    navigator.clipboard.writeText(inspection.rawHex);
-    setToast("copied_hex");
-    setTimeout(() => setToast(null), 3000);
-  }, [inspection?.rawHex]);
+    navigator.clipboard
+      .writeText(inspection.rawHex)
+      .then(() => showToast("copied_hex"))
+      .catch((err) => {
+        setNotice(err instanceof Error ? err.message : "Failed to copy hex to clipboard.");
+      });
+  }, [inspection?.rawHex, showToast]);
 
   const copyJson = useCallback(() => {
     if (!inspection) return;
-    navigator.clipboard.writeText(JSON.stringify(inspection, null, 2));
-    setToast("copied_json");
-    setTimeout(() => setToast(null), 3000);
-  }, [inspection]);
+    navigator.clipboard
+      .writeText(JSON.stringify(inspection, null, 2))
+      .then(() => showToast("copied_json"))
+      .catch((err) => {
+        setNotice(err instanceof Error ? err.message : "Failed to copy JSON to clipboard.");
+      });
+  }, [inspection, showToast]);
 
   const resetStack = useCallback(() => {
     setLayers(PRESETS.http1!);

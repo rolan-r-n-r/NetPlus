@@ -29,13 +29,13 @@ export function Recordings() {
   return (
     <section className="np-recordings" aria-label={t("title")}>
       {/* Screen Reader Live Region */}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
+      <div className="np-sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
       <header className="np-recordings__header">
         <div className="np-recordings__title-group">
-          <h2 className="np-recordings__title">{t("title")}</h2>
+          <h1 className="np-recordings__title" style={{ fontSize: "var(--np-fs-xl)", margin: 0 }}>{t("title")}</h1>
           <p className="np-recordings__desc">{t("desc")}</p>
         </div>
 
@@ -66,7 +66,7 @@ export function Recordings() {
         <Button
           variant="primary"
           disabled={busy || isRecording}
-          busy={busy && isRecording}
+          busy={busy && !isRecording}
           onClick={() => void startRecording()}
         >
           <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
@@ -78,7 +78,7 @@ export function Recordings() {
         <Button
           variant="standard"
           disabled={busy || !isRecording}
-          busy={busy && !isRecording}
+          busy={busy && isRecording}
           onClick={() => void stopRecording()}
         >
           <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
@@ -121,10 +121,21 @@ export function Recordings() {
           {/* Privacy Level Filters */}
           <RecordingsFilters filter={privacyFilter} onFilterChange={setPrivacyFilter} />
 
-          {/* Recording Cards */}
-          {filteredRecordings.map((r) => (
-            <RecordingCard key={r.id} rec={r} />
-          ))}
+          {/* Recording Cards or Empty-Filter State */}
+          {filteredRecordings.length > 0 ? (
+            filteredRecordings.map((r) => <RecordingCard key={r.id} rec={r} />)
+          ) : (
+            <EmptyState
+              compact
+              title={t("no_filter_matches", { defaultValue: "No matching recordings" })}
+              description={t("empty.subtitle")}
+              action={
+                <Button variant="secondary" onClick={() => setPrivacyFilter("all")}>
+                  {t("common:actions.show_all", { defaultValue: "Show all" })}
+                </Button>
+              }
+            />
+          )}
         </>
       )}
     </section>

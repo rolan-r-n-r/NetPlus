@@ -75,6 +75,8 @@
   "metric_packets": "Paquetes",
   "metric_rtt": "Estimación RTT",
   "more_active_flows": "+{{count}} flujos activos más en esta sesión",
+  "show_all_flows": "Mostrar los {{count}} flujos",
+  "show_fewer_flows": "Mostrar menos flujos",
   "active_flows_attributed_one": "{{count}} flujo activo atribuido",
   "active_flows_attributed_other": "{{count}} flujos activos atribuidos",
   "directions": {

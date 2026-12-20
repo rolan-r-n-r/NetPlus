@@ -1,6 +1,41 @@
 {
   "title": "Settings",
+  "subtitle": "Manage appearance, language, disclosure depth, privacy posture, and local system diagnostics.",
+  "tabs": {
+    "appearance": "Appearance",
+    "privacy": "Privacy & AI",
+    "system": "System & API"
+  },
   "language_section": "Language & Localization",
+  "language_desc": "Choose the interface language for labels, tooltips, and explanations.",
   "disclosure_section": "Disclosure Depth",
-  "theme_section": "Theme & Appearance"
+  "disclosure_desc": "Control how much protocol detail is shown by default across screens.",
+  "theme_section": "Theme & Appearance",
+  "theme_desc": "Switch between crisp light mode, deep observatory dark mode, or follow your operating system.",
+  "themes": {
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "privacy": {
+    "title": "Zero-Egress Guarantee",
+    "desc": "All packet decoding, flow attribution, learning progress, and storage stay on this device. No outbound telemetry is sent.",
+    "ai_label": "AI Assistant Backend",
+    "ai_local": "Local Template (zero network egress)"
+  },
+  "system": {
+    "title": "Engine & Contract Diagnostics",
+    "api_version": "API Contract Version",
+    "engine_version": "Engine Version",
+    "status": "Backend Status",
+    "active_flows": "Active Flows",
+    "active_sessions": "Active Sessions",
+    "capture_state": "Capture State",
+    "recording_state": "Recording State",
+    "recording_active": "Recording",
+    "recording_idle": "Idle",
+    "capturing": "Active",
+    "standby": "Standby",
+    "unavailable": "Backend unavailable in standalone browser preview."
+  }
 }

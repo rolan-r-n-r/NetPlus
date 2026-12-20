@@ -32,10 +32,12 @@ function formatProvenance(rawProvenance: string, level: PayloadLevel): string {
   return `NetPulse 0.1.0 · ${formattedLevel}`;
 }
 
-function formatSanitizedRules(rawRules: string[], level: PayloadLevel): string[] {
+function formatSanitizedRules(rawRules: string[], level: PayloadLevel, format: ExportFormat): string[] {
   const levelRule =
     level === "full_payload"
-      ? "full payload: packet payloads included"
+      ? format === "pcapng"
+        ? "full payload: packet payloads included"
+        : "structured format: raw packet payloads are not included"
       : level === "headers"
       ? "headers only: transport & IP headers included, application body stripped"
       : "metadata-only: no packet payloads leave";
@@ -44,7 +46,8 @@ function formatSanitizedRules(rawRules: string[], level: PayloadLevel): string[]
     (rule) =>
       !rule.startsWith("metadata-only") &&
       !rule.startsWith("headers only") &&
-      !rule.startsWith("full payload")
+      !rule.startsWith("full payload") &&
+      !rule.startsWith("structured format")
   );
 
   return [levelRule, ...filtered];
@@ -58,6 +61,7 @@ export function useExportController() {
 
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeLevel, setNoticeLevel] = useState<"success" | "error">("success");
   const [announcement, setAnnouncement] = useState("");
   // The file this session actually wrote. "An export happened" is not actionable;
   // the path is, so it is kept and shown (and can be opened).
@@ -78,16 +82,22 @@ export function useExportController() {
     setNotice(null);
 
     try {
-      const res = await query({ kind: "exportPreview", selection: { kind: "all" }, format: fmt });
+      const res = await query({
+        kind: "exportPreview",
+        selection: { kind: "all" },
+        format: fmt,
+        level: lvl,
+      });
       if (res.kind === "exportPreview") {
         const rawPreview = res.preview;
 
         const enrichedPreview: ExportPreview = {
           ...rawPreview,
           level: lvl,
-          contains_payloads: lvl === "full_payload",
+          // Trust backend honesty: JSON/CSV/Report never carry raw payloads even at FullPayload.
+          contains_payloads: rawPreview.contains_payloads,
           provenance: formatProvenance(rawPreview.provenance, lvl),
-          sanitized: formatSanitizedRules(rawPreview.sanitized, lvl),
+          sanitized: formatSanitizedRules(rawPreview.sanitized, lvl, fmt),
         };
 
         cacheRef.current.set(cacheKey, enrichedPreview);
@@ -102,6 +112,7 @@ export function useExportController() {
       const errMsg = e instanceof Error ? e.message : String(e);
       setPreview(null);
       setStatus("failed");
+      setNoticeLevel("error");
       setNotice(errMsg);
       setAnnouncement(`Failed to load preview: ${errMsg}`);
     }
@@ -122,12 +133,12 @@ export function useExportController() {
       return {
         ...prev,
         level: lvl,
-        contains_payloads: lvl === "full_payload",
+        contains_payloads: lvl === "full_payload" && format === "pcapng",
         provenance: formatProvenance(prev.provenance, lvl),
-        sanitized: formatSanitizedRules(prev.sanitized, lvl),
+        sanitized: formatSanitizedRules(prev.sanitized, lvl, format),
       };
     });
-  }, []);
+  }, [format]);
 
   const startExport = useCallback(async () => {
     setNotice(null);
@@ -142,6 +153,7 @@ export function useExportController() {
         level,
       });
       setStatus("completed");
+      setNoticeLevel("success");
       if (result && result.kind === "artifactWritten") {
         setArtifact(result.artifact);
         setNotice(
@@ -161,6 +173,7 @@ export function useExportController() {
     } catch (e) {
       const errMsg = e instanceof Error ? e.message : String(e);
       setStatus("failed");
+      setNoticeLevel("error");
       setNotice(errMsg);
       setAnnouncement(`Export failed: ${errMsg}`);
     } finally {
@@ -180,13 +193,16 @@ export function useExportController() {
     try {
       const result = await command({ kind: "openExport", id: artifact.id });
       if (result && result.kind === "artifactOpened") {
+        setNoticeLevel("success");
         setNotice(`Opened ${result.artifact.path} with your system's handler.`);
         setAnnouncement("Export opened.");
       } else {
+        setNoticeLevel("error");
         setNotice("The open command completed without confirming the file was opened.");
       }
     } catch (e) {
       const errMsg = e instanceof Error ? e.message : String(e);
+      setNoticeLevel("error");
       setNotice(errMsg);
       setAnnouncement(`Could not open the export: ${errMsg}`);
     } finally {
@@ -203,6 +219,7 @@ export function useExportController() {
     status,
     busy,
     notice,
+    noticeLevel,
     setNotice,
     startExport,
     openArtifact,

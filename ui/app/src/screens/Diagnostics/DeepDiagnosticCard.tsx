@@ -114,7 +114,8 @@ export const DeepDiagnosticCard = memo(function DeepDiagnosticCard({ session, ac
 
   const pingRtt = typeof pingRttObs?.value === "number" ? pingRttObs.value : null;
   const pingLoss = typeof pingLossObs?.value === "number" ? pingLossObs.value : 0;
-  const pingJitter = typeof pingRttObs?.rawDetails?.stddevRttMs === "number" ? pingRttObs.rawDetails.stddevRttMs : (typeof pingRttObs?.rawDetails?.jitterMs === "number" ? pingRttObs.rawDetails.jitterMs : 0);
+  const pingJitter = typeof pingRttObs?.rawDetails?.jitterMs === "number" ? pingRttObs.rawDetails.jitterMs : null;
+  const pingStddev = typeof pingRttObs?.rawDetails?.stddevRttMs === "number" ? pingRttObs.rawDetails.stddevRttMs : null;
 
   const isHttpPending =
     (!httpTtfbObs && !httpStatusObs) ||
@@ -370,7 +371,7 @@ export const DeepDiagnosticCard = memo(function DeepDiagnosticCard({ session, ac
                   <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
                     <span
                       style={{
-                        fontSize: "0.65rem",
+                        fontSize: "var(--np-fs-2xs)",
                         fontWeight: 700,
                         textTransform: "uppercase",
                         padding: "0.1rem 0.35rem",
@@ -551,10 +552,12 @@ export const DeepDiagnosticCard = memo(function DeepDiagnosticCard({ session, ac
               : t("assessment.pending", "Pending...")}
           </div>
           <span style={{ fontSize: "0.75rem", color: "var(--np-text-dim)" }}>
-            {pingRttObs && pingRtt !== null
-              ? t("assessment.latency.loss_jitter", { loss: pingLoss, jitter: formatMs(pingJitter) })
-              : session?.status === "completed" && pingRttObs
-              ? t("assessment.latency.loss_jitter", { loss: pingLoss, jitter: formatMs(pingJitter) })
+            {pingRttObs && (pingRtt !== null || session?.status === "completed")
+              ? pingJitter !== null
+                ? t("assessment.latency.loss_jitter", { loss: pingLoss, jitter: formatMs(pingJitter) })
+                : pingStddev !== null
+                ? t("assessment.latency.loss_stddev", { loss: pingLoss, stddev: formatMs(pingStddev) })
+                : t("assessment.latency.loss_only", { loss: pingLoss })
               : t("assessment.latency.awaiting", "Awaiting ICMP samples...")}
           </span>
         </div>

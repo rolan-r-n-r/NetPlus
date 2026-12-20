@@ -36,8 +36,6 @@ export function LessonWorkspace({
   const [activeStepIndex, setActiveStepIndex] = useState(0);
 
   const activeStep = lesson.steps[activeStepIndex] ?? lesson.steps[0];
-  const activeExercise = lesson.exercises[0];
-
   const masteryPct = Math.round((lesson.mastery || 0) * 100);
 
   return (
@@ -72,17 +70,17 @@ export function LessonWorkspace({
               <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
                 {lesson.status === "mastered" ? (
                   <>
-                    <Icon name="trophy" style={{ width: "12px", height: "12px", color: "var(--np-notable, #f59e0b)" }} />
+                    <Icon name="trophy" style={{ width: "12px", height: "12px", color: "var(--np-notable)" }} />
                     Mastered
                   </>
                 ) : lesson.status === "completed" ? (
                   <>
-                    <Icon name="check" style={{ width: "12px", height: "12px", color: "var(--np-good, #10b981)" }} />
+                    <Icon name="check" style={{ width: "12px", height: "12px", color: "var(--np-good)" }} />
                     Completed
                   </>
                 ) : lesson.status === "in_progress" ? (
                   <>
-                    <Icon name="clock" style={{ width: "12px", height: "12px", color: "var(--np-accent, #2fe0d6)" }} />
+                    <Icon name="clock" style={{ width: "12px", height: "12px", color: "var(--np-accent)" }} />
                     In Progress
                   </>
                 ) : (
@@ -106,8 +104,8 @@ export function LessonWorkspace({
           <div style={{ fontSize: "0.85rem", color: "var(--np-text-mute)", marginBottom: "0.25rem" }}>
             {t("mastery_score", { defaultValue: "Concept Mastery" })}: <strong>{masteryPct}%</strong>
           </div>
-          <div style={{ width: "100%", height: "8px", background: "var(--np-surface-3, #333)", borderRadius: "4px", overflow: "hidden" }}>
-            <div style={{ width: `${masteryPct}%`, height: "100%", background: "var(--np-accent, #2fe0d6)" }} />
+          <div style={{ width: "100%", height: "8px", background: "var(--np-surface-2)", borderRadius: "4px", overflow: "hidden" }}>
+            <div style={{ width: `${masteryPct}%`, height: "100%", background: "var(--np-accent)" }} />
           </div>
         </div>
       </header>
@@ -224,22 +222,22 @@ export function LessonWorkspace({
         </section>
       )}
 
-      {/* 4. Interactive Comprehension Check */}
-      {activeExercise && (
-        <section aria-labelledby="exercise-heading" style={{ marginTop: "0.5rem" }}>
+      {/* 4. Interactive Comprehension Checks */}
+      {lesson.exercises.map((exercise) => (
+        <section key={exercise.id} aria-labelledby={`exercise-heading-${exercise.id}`} style={{ marginTop: "0.5rem" }}>
           <Card style={{ padding: "1.5rem", border: "1px solid var(--np-accent)" }}>
-            <h3 id="exercise-heading" style={{ fontSize: "1.1rem", fontWeight: 700, margin: "0 0 0.75rem 0", color: "var(--np-accent)", display: "flex", alignItems: "center", gap: "0.4rem" }}>
+            <h3 id={`exercise-heading-${exercise.id}`} style={{ fontSize: "1.1rem", fontWeight: 700, margin: "0 0 0.75rem 0", color: "var(--np-accent)", display: "flex", alignItems: "center", gap: "0.4rem" }}>
               <Icon name="help" style={{ width: "16px", height: "16px" }} />
               <span>{t("comprehension_check", { defaultValue: "Comprehension Check" })}</span>
             </h3>
 
             <p style={{ fontSize: "1rem", fontWeight: 500, margin: "0 0 1rem 0", color: "var(--np-text)" }}>
-              {activeExercise.prompt}
+              {exercise.prompt}
             </p>
 
             {/* Selectable Choices */}
             <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", marginBottom: "1rem" }}>
-              {activeExercise.choices.map((choice, idx) => {
+              {exercise.choices.map((choice, idx) => {
                 const isSelected = selectedChoiceIndex === idx;
                 return (
                   <button
@@ -248,17 +246,17 @@ export function LessonWorkspace({
                     disabled={isValidating}
                     aria-pressed={isSelected}
                     aria-disabled={isValidating}
-                    onClick={() => onSubmitChoice(activeExercise.id, idx)}
+                    onClick={() => onSubmitChoice(exercise.id, idx)}
                     style={{
                       display: "flex",
                       alignItems: "center",
                       gap: "0.75rem",
                       padding: "0.85rem 1rem",
-                      borderRadius: "var(--np-radius-md, 8px)",
+                      borderRadius: "var(--np-radius-md)",
                       border: isSelected
-                        ? "2px solid var(--np-accent, #2fe0d6)"
+                        ? "2px solid var(--np-accent)"
                         : "1px solid var(--np-border)",
-                      background: isSelected ? "var(--np-surface-3, rgba(47,224,214,0.1))" : "var(--np-surface-2)",
+                      background: isSelected ? "var(--np-accent-soft)" : "var(--np-surface-2)",
                       color: "var(--np-text)",
                       textAlign: "left",
                       cursor: isValidating ? "not-allowed" : "pointer",
@@ -277,7 +275,7 @@ export function LessonWorkspace({
                         borderRadius: "50%",
                         border: isSelected ? "2px solid var(--np-accent)" : "1px solid var(--np-border)",
                         background: isSelected ? "var(--np-accent)" : "transparent",
-                        color: isSelected ? "#000" : "var(--np-text-mute)",
+                        color: isSelected ? "var(--np-on-accent)" : "var(--np-text-mute)",
                         fontWeight: 700,
                         fontSize: "0.75rem",
                         flexShrink: 0,
@@ -310,7 +308,7 @@ export function LessonWorkspace({
                       <div
                         style={{
                           fontSize: "0.85rem",
-                          borderTop: "1px solid rgba(255,255,255,0.1)",
+                          borderTop: "1px solid var(--np-border)",
                           paddingTop: "0.5rem",
                           color: "var(--np-text-mute)",
                         }}
@@ -324,7 +322,7 @@ export function LessonWorkspace({
             )}
           </Card>
         </section>
-      )}
+      ))}
 
       {/* 5. Real Grounded Evidence References */}
       {lesson.evidence && lesson.evidence.length > 0 && (

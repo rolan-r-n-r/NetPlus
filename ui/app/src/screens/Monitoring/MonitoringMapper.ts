@@ -63,11 +63,11 @@ export class MonitoringMapper {
       activeHostsCount: String(domain.activeHosts),
       activeFlowsCount: String(domain.activeFlows),
       throughputSeries: [
-        { name: "Ingress", data: aggregatedIngress, color: "var(--np-accent, #2fe0d6)" },
-        { name: "Egress", data: aggregatedEgress, color: "var(--np-accent-2, #7c83f7)" },
+        { name: "Ingress", data: aggregatedIngress, color: "var(--np-accent)" },
+        { name: "Egress", data: aggregatedEgress, color: "var(--np-accent-2)" },
       ],
       gainsSeries: [
-        { name: "Total Throughput Volume", data: aggregatedGains, color: "var(--np-accent, #2fe0d6)" },
+        { name: "Total Throughput Volume", data: aggregatedGains, color: "var(--np-accent)" },
       ],
       timestamps,
       peakGainBadge,

@@ -9,6 +9,8 @@
   "preview_title": "Vista Previa de Exportación",
   "start_export": "Exportar a Archivo",
   "exporting": "Exportando...",
+  "open_file": "Abrir Archivo",
+  "opening": "Abriendo…",
   "exported_success": "Exportación guardada localmente en el disco.",
   "formats": {
     "pcapng": "pcapng",

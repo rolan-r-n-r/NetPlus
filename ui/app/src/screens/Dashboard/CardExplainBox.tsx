@@ -1,4 +1,4 @@
-import { memo, useState, useEffect, useId } from "react";
+import { memo, useState, useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { NarrativeCard, EvidenceRef } from "@netpulse/contract";
 import { formatEvidenceLabel } from "@netpulse/components";
@@ -17,6 +17,7 @@ export const CardExplainBox = memo(function CardExplainBox({
 }: CardExplainBoxProps) {
   const { t } = useTranslation("dashboard");
   const [showInlineDrawer, setShowInlineDrawer] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
   const reactId = useId();
   const drawerId = card.at_mono_nanos != null
     ? `card-inline-drawer-${card.at_mono_nanos}`
@@ -24,13 +25,17 @@ export const CardExplainBox = memo(function CardExplainBox({
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        if (showInlineDrawer) {
-          e.stopPropagation();
-          setShowInlineDrawer(false);
-        } else {
-          onClose();
-        }
+      if (e.key !== "Escape") return;
+      const el = containerRef.current;
+      const active = document.activeElement;
+      const focusElsewhere = active && active !== document.body && el && !el.contains(active);
+      if (focusElsewhere) return;
+
+      if (showInlineDrawer) {
+        e.stopPropagation();
+        setShowInlineDrawer(false);
+      } else {
+        onClose();
       }
     }
     window.addEventListener("keydown", handleKeyDown);
@@ -117,7 +122,7 @@ export const CardExplainBox = memo(function CardExplainBox({
   const label = evidenceRef ? formatEvidenceLabel(evidenceRef) : "Evidence Ref";
 
   return (
-    <div className="np-explain-box" role="region" aria-label="Explanation details">
+    <div ref={containerRef} className="np-explain-box" role="region" aria-label="Explanation details">
       <div className="np-explain-box__header">
         <span className="np-explain-box__tag" style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
           <Icon name="lightbulb" style={{ width: "13px", height: "13px" }} />
@@ -178,7 +183,7 @@ export const CardExplainBox = memo(function CardExplainBox({
                   style={{
                     margin: "0.35rem 0 0 0",
                     fontSize: "0.75rem",
-                    color: "var(--np-text-mute, #a0aec0)",
+                    color: "var(--np-text-mute)",
                     lineHeight: 1.3,
                   }}
                 >
@@ -212,7 +217,7 @@ export const CardExplainBox = memo(function CardExplainBox({
 
           <div className="np-inline-drawer__section">
             <h5 className="np-inline-drawer__sub">{t("payload_policy_title", "Payload Policy & Telemetry Status")}</h5>
-            <div className="np-explain-box__payload-notice" style={{ padding: "0.75rem", background: "var(--np-surface-2, rgba(255,255,255,0.03))", borderRadius: "var(--np-radius-sm, 6px)", fontSize: "0.8rem", color: "var(--np-text-mute, #a0aec0)" }}>
+            <div className="np-explain-box__payload-notice" style={{ padding: "0.75rem", background: "var(--np-surface-2)", borderRadius: "var(--np-radius-sm)", fontSize: "0.8rem", color: "var(--np-text-mute)" }}>
               <div><strong>Policy:</strong> Metadata-Only Capture (Payload bytes omitted by design for zero-leak privacy)</div>
               <div style={{ marginTop: "0.25rem" }}><strong>Evidence Handle:</strong> {evidenceRef.kind} #{evidenceRef.id} (Monotonic Time: {card.at_mono_nanos ? `${(card.at_mono_nanos / 1_000_000_000).toFixed(3)}s` : "live"})</div>
             </div>

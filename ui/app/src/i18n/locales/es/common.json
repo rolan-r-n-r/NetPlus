@@ -44,7 +44,8 @@
     "diagnostics": "Diagnósticos de Red",
     "sandbox": "Entorno de Pruebas de Protocolo",
     "fleet": "Flota de Servidores",
-    "compare": "Comparativa de Sesiones"
+    "compare": "Comparativa de Sesiones",
+    "settings": "Configuración"
   },
   "actions": {
     "start_capture": "Iniciar captura",
@@ -81,7 +82,28 @@
     "capture_drops": "Paquetes descartados",
     "duration": "Duración",
     "adapter": "Adaptador",
-    "quiet_no_hosts": "Tranquilo — aún no hay hosts."
+    "quiet_no_hosts": "Tranquilo — aún no hay hosts.",
+    "context_tab": "Contexto",
+    "session_tab": "Sesión",
+    "system_tab": "Sistema",
+    "context_title": "Contexto de NetPulse",
+    "close_panel": "Cerrar panel lateral",
+    "expand_panel": "Expandir panel lateral",
+    "collapse_panel": "Contraer panel lateral",
+    "sidebar_tabs_aria": "Pestañas del panel lateral",
+    "disclosure_aria": "Modo de divulgación"
+  },
+  "shell": {
+    "primary_nav": "Navegación principal",
+    "skip_to_content": "Saltar al contenido principal",
+    "collapse_sidebar": "Contraer barra lateral",
+    "expand_sidebar": "Expandir barra lateral",
+    "open_menu": "Abrir menú de navegación",
+    "close_menu": "Cerrar menú de navegación",
+    "theme_to_light": "Cambiar a tema claro",
+    "theme_to_dark": "Cambiar a tema oscuro",
+    "error_title": "Ocurrió un error en esta pantalla",
+    "error_retry": "Reintentar pantalla"
   },
   "capture": {
     "default_adapter": "Adaptador predeterminado",

@@ -18,7 +18,9 @@ export function ExportPreviewCard({ preview }: ExportPreviewCardProps) {
 
   const levelSanitizationRule =
     preview.level === "full_payload"
-      ? "full payload: packet payloads included"
+      ? preview.contains_payloads
+        ? "full payload: packet payloads included"
+        : "structured format: raw packet payloads are not included"
       : preview.level === "headers"
       ? "headers only: transport & IP headers included, application body stripped"
       : "metadata-only: no packet payloads leave";
@@ -29,7 +31,8 @@ export function ExportPreviewCard({ preview }: ExportPreviewCardProps) {
       (rule) =>
         !rule.startsWith("metadata-only") &&
         !rule.startsWith("headers only") &&
-        !rule.startsWith("full payload")
+        !rule.startsWith("full payload") &&
+        !rule.startsWith("structured format")
     ),
   ];
 

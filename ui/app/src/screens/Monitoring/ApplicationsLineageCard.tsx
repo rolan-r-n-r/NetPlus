@@ -79,6 +79,7 @@ export function ApplicationsLineageCard({
 }: ApplicationsLineageCardProps) {
   const { t } = useTranslation(["monitoring"]);
   const [filterMode, setFilterMode] = useState<LineageFilterMode>("All Endpoints");
+  const [viewMode, setViewMode] = useState<"graph" | "list">("graph");
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const triggerBtnRef = useRef<HTMLButtonElement>(null);
@@ -166,17 +167,65 @@ export function ApplicationsLineageCard({
 
   const selectedNode = nodes.find((n) => n.id === selectedNodeId);
 
+  const rankedNodes = [...filteredNodes].sort((a, b) => {
+    const ba = typeof a.bytes === "number" && !Number.isNaN(a.bytes) ? a.bytes : 0;
+    const bb = typeof b.bytes === "number" && !Number.isNaN(b.bytes) ? b.bytes : 0;
+    return bb - ba || a.label.localeCompare(b.label);
+  });
+  const maxNodeBytes = rankedNodes.reduce(
+    (max, n) => (typeof n.bytes === "number" && n.bytes > max ? n.bytes : max),
+    0
+  );
+
   return (
     <div
       className="np-monitor-card"
       aria-label={t("applications_lineage.aria_label", "Applications & Lineage Topology Graph")}
     >
-      <div className="np-monitor-card__header">
+      <div className="np-monitor-card__header" style={{ flexWrap: "wrap", gap: "0.5rem" }}>
         <h3 className="np-monitor-card__title">{t("applications_lineage.title", "Applications & Lineage")}</h3>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", position: "relative" }} ref={dropdownRef}>
-          <span style={{ fontSize: "0.75rem", color: "var(--np-text-mute)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", position: "relative", flexWrap: "wrap" }} ref={dropdownRef}>
+          <span style={{ fontSize: "0.75rem", color: "var(--np-text-mute)", whiteSpace: "nowrap" }}>
             {t("applications_lineage.active_nodes", { count: filteredNodes.length, defaultValue: `${filteredNodes.length} Active Nodes` })}
           </span>
+          {filteredNodes.length > 0 && (
+            <div
+              role="group"
+              aria-label="Lineage view mode"
+              style={{
+                display: "inline-flex",
+                border: "1px solid var(--np-border)",
+                borderRadius: "var(--np-radius-sm)",
+                background: "var(--np-surface-recessed)",
+                padding: "2px",
+                gap: "2px",
+              }}
+            >
+              {(["graph", "list"] as const).map((mode) => {
+                const active = viewMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setViewMode(mode)}
+                    style={{
+                      border: "none",
+                      borderRadius: "var(--np-radius-xs)",
+                      padding: "2px 8px",
+                      fontSize: "0.72rem",
+                      fontWeight: active ? 600 : 500,
+                      background: active ? "var(--np-surface-1)" : "transparent",
+                      color: active ? "var(--np-accent-strong)" : "var(--np-text-mute)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {mode === "graph" ? "Graph" : "List"}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <button
             ref={triggerBtnRef}
             type="button"
@@ -325,14 +374,79 @@ export function ApplicationsLineageCard({
           <Icon name="radio" style={{ width: "24px", height: "24px", color: "var(--np-accent)" }} />
           <span>{t("applications_lineage.empty_standby", "Capture Standby — Start a packet capture to observe live network flow lineage.")}</span>
         </div>
-      ) : (
+      ) : viewMode === "graph" ? (
         <TopologyGraph
           nodes={filteredNodes}
           edges={filteredEdges}
           selectedNodeId={selectedNodeId}
           onSelectNode={(id: string) => onSelectNode?.(id === selectedNodeId ? null : id)}
-          height={240}
+          height={256}
         />
+      ) : (
+        <div
+          role="list"
+          aria-label="Ranked network endpoints"
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "0.4rem",
+            maxHeight: 276,
+            overflowY: "auto",
+            paddingRight: "0.25rem",
+          }}
+        >
+          {rankedNodes.map((n) => {
+            const bytesVal = typeof n.bytes === "number" && !Number.isNaN(n.bytes) ? n.bytes : 0;
+            const pct = maxNodeBytes > 0 ? Math.max(2, (bytesVal / maxNodeBytes) * 100) : 0;
+            const isSelected = selectedNodeId === n.id;
+            const item = findMatchingLineage(n, lineage);
+            const barColor =
+              n.sublabel === "CDN_EDGE"
+                ? "var(--np-viz-2)"
+                : n.sublabel === "EXTERNAL_WAN"
+                ? "var(--np-viz-3)"
+                : n.sublabel === "MULTICAST"
+                ? "var(--np-viz-5)"
+                : "var(--np-viz-1)";
+            return (
+              <button
+                key={n.id}
+                type="button"
+                role="listitem"
+                aria-pressed={isSelected}
+                onClick={() => onSelectNode?.(isSelected ? null : n.id)}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "4px",
+                  width: "100%",
+                  textAlign: "left",
+                  padding: "6px 10px",
+                  borderRadius: "var(--np-radius-sm)",
+                  border: `1px solid ${isSelected ? barColor : "var(--np-border)"}`,
+                  background: isSelected ? "var(--np-surface-3)" : "var(--np-surface-2)",
+                  cursor: "pointer",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                  <span style={{ fontFamily: "var(--np-font-mono)", fontSize: "0.75rem", fontWeight: 600, color: "var(--np-text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {n.label}
+                  </span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", flexShrink: 0, fontSize: "0.72rem", fontFamily: "var(--np-font-mono)" }}>
+                    {item?.protocol && <span style={{ color: "var(--np-text-mute)" }}>{item.protocol}</span>}
+                    <span style={{ color: "var(--np-text-mute)" }}>{n.sublabel || "NODE"}</span>
+                    <span style={{ color: barColor, fontWeight: 600, minWidth: "52px", textAlign: "right" }}>
+                      {bytesVal > 0 ? humanBytes(bytesVal) : "—"}
+                    </span>
+                  </span>
+                </div>
+                <div style={{ height: "4px", width: "100%", borderRadius: "var(--np-radius-pill)", background: "var(--np-surface-recessed)", overflow: "hidden" }}>
+                  <div style={{ height: "100%", width: `${pct}%`, background: barColor, borderRadius: "var(--np-radius-pill)" }} />
+                </div>
+              </button>
+            );
+          })}
+        </div>
       )}
 
       {/* Node Inspection Detail Popover — Level 4 Overlay Plate */}

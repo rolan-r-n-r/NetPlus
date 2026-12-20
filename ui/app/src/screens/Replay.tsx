@@ -11,6 +11,7 @@ export function Replay() {
   const { t } = useTranslation(["replay", "common"]);
   const {
     state,
+    recordings,
     status,
     viewModel,
     loaded,
@@ -28,8 +29,9 @@ export function Replay() {
   // Keyboard Shortcuts (Space = Play/Pause, ArrowLeft = Step Back / Seek, ArrowRight = Step Forward / Seek)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const targetTag = (e.target as HTMLElement)?.tagName || "";
-      if (["INPUT", "BUTTON", "SELECT", "TEXTAREA", "A"].includes(targetTag)) return;
+      const target = e.target as HTMLElement | null;
+      const targetTag = target?.tagName || "";
+      if (["INPUT", "BUTTON", "SELECT", "TEXTAREA", "A"].includes(targetTag) || target?.isContentEditable) return;
 
       if (e.code === "Space") {
         e.preventDefault();
@@ -51,13 +53,13 @@ export function Replay() {
   return (
     <section className="np-replay" aria-label={t("title")}>
       {/* Screen Reader Live Region */}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">
+      <div className="np-sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
 
       <header className="np-replay__header">
         <div className="np-replay__title-group">
-          <h2 className="np-replay__title">{t("title")}</h2>
+          <h1 className="np-replay__title" style={{ fontSize: "var(--np-fs-xl)", margin: 0 }}>{t("title")}</h1>
           <p className="np-replay__desc">{t("desc")}</p>
         </div>
 
@@ -86,11 +88,38 @@ export function Replay() {
           <Skeleton height={140} width="100%" />
         </div>
       ) : !viewModel.hasRecording ? (
-        <EmptyState
-          icon={<Icon name="replay" />}
-          title={t("empty.title")}
-          description={t("empty.subtitle")}
-        />
+        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+          <EmptyState
+            icon={<Icon name="replay" />}
+            title={t("empty.title")}
+            description={t("empty.subtitle")}
+          />
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", maxWidth: "420px", margin: "0 auto", width: "100%" }}>
+            <label htmlFor="replay-recording-picker" style={{ fontSize: "var(--np-fs-xs)", fontWeight: 600, color: "var(--np-text-dim)" }}>
+              {t("picker.label")}
+            </label>
+            <select
+              id="replay-recording-picker"
+              className="np-input"
+              disabled
+              defaultValue=""
+            >
+              <option value="">
+                {recordings.length === 0
+                  ? t("picker.none")
+                  : t("picker.unavailable_count", { count: recordings.length })}
+              </option>
+              {recordings.map((rec) => (
+                <option key={rec.id} value={rec.id}>
+                  #{rec.id} ({rec.frame_count} frames)
+                </option>
+              ))}
+            </select>
+            <span style={{ fontSize: "var(--np-fs-xs)", color: "var(--np-text-dim)" }}>
+              {t("picker.hint")}
+            </span>
+          </div>
+        </div>
       ) : (
         <>
           {/* Replay Summary KPI Cards */}

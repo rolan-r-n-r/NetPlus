@@ -33,6 +33,11 @@
     "incomplete": "Incomplete",
     "safe_notice": "No packet payloads — safe to share for teaching and bug reports.",
     "payload_notice": "Contains packet payloads.",
-    "version_pins": "Determinism · version pins"
+    "version_pins": "Determinism · version pins",
+    "pin_engine": "Engine",
+    "pin_decoder": "Decoder",
+    "pin_intel": "Intel",
+    "pin_ai": "AI",
+    "pin_content": "Content"
   }
 }

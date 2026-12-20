@@ -269,7 +269,7 @@ export function useDiagnosticsController() {
           idleRttMs,
           loadedRttMs,
           deltaRttMs,
-          grade: String(raw.grade || "A+"),
+          grade: String(raw.grade || "Unavailable"),
           source: raw.source,
         };
 
@@ -336,6 +336,14 @@ export function useDiagnosticsController() {
     }
   }, [isAnyBusy, t]);
 
+  const cancelActive = useCallback(() => {
+    cancelRef.current = true;
+    pipelineRunIdRef.current++;
+    setIsDeepBusy(false);
+    setDeepStage(null);
+    setAnnouncement(t("announcements.cancelled", { defaultValue: "Diagnostic run cancelled." }));
+  }, [t]);
+
   const clearResults = useCallback(() => {
     cancelRef.current = true;
     pipelineRunIdRef.current++;
@@ -361,9 +369,10 @@ export function useDiagnosticsController() {
       runTraceroute,
       runBufferbloat,
       runDeepDiagnostics,
+      cancelActive,
       clearResults,
     }),
-    [runPing, runTraceroute, runBufferbloat, runDeepDiagnostics, clearResults]
+    [runPing, runTraceroute, runBufferbloat, runDeepDiagnostics, cancelActive, clearResults]
   );
 
   return {

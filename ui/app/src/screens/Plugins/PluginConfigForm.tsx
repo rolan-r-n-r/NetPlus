@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import type { PluginDescriptor } from "@netpulse/contract";
-import { Button } from "@netpulse/components";
+import { Badge, Button, Modal } from "@netpulse/components";
 import { Icon } from "../../icons";
 
 export interface PluginConfigFormProps {
@@ -10,6 +10,55 @@ export interface PluginConfigFormProps {
   busy: boolean;
 }
 
+const MAX_IMPORT_BYTES = 256 * 1024;
+const SECRET_KEY_PATTERN = /secret|key|token|password/i;
+const REDACTED_PLACEHOLDER = "••••••••";
+
+function isPlainObject(value: unknown): value is Record<string, any> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function collectSecretKeys(
+  schemaProperties: Record<string, any>,
+  configObj: Record<string, any>
+): Set<string> {
+  const keys = new Set<string>();
+  for (const prop of Object.keys(schemaProperties)) {
+    const meta = schemaProperties[prop];
+    if (
+      meta?.storage_class === "secret" ||
+      meta?.storage_class === "credential" ||
+      meta?.storage_class === "token" ||
+      SECRET_KEY_PATTERN.test(prop)
+    ) {
+      keys.add(prop);
+    }
+  }
+  for (const prop of Object.keys(configObj)) {
+    if (SECRET_KEY_PATTERN.test(prop)) {
+      keys.add(prop);
+    }
+  }
+  return keys;
+}
+
+function redactSecrets(
+  value: Record<string, any>,
+  secretKeys: Set<string>
+): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (secretKeys.has(k) && v !== undefined && v !== null && v !== "") {
+      out[k] = REDACTED_PLACEHOLDER;
+    } else if (isPlainObject(v)) {
+      out[k] = redactSecrets(v, secretKeys);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfigFormProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [formData, setFormData] = useState<Record<string, any>>({});
@@ -17,33 +66,26 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
   const [rawJsonStr, setRawJsonStr] = useState("");
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [showDiff, setShowDiff] = useState(false);
-  const [maskedFields, setMaskedFields] = useState<Record<string, boolean>>({});
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [revealedSecrets, setRevealedSecrets] = useState<Record<string, boolean>>({});
+
+  const baseConfigJson = JSON.stringify(isPlainObject(plugin.config) ? plugin.config : {});
+  const isDirty = JSON.stringify(formData) !== baseConfigJson;
 
   useEffect(() => {
-    const initialConfig = plugin.config && typeof plugin.config === "object" ? plugin.config : {};
+    const initialConfig = isPlainObject(plugin.config) ? plugin.config : {};
     setFormData(initialConfig);
     setRawJsonStr(JSON.stringify(initialConfig, null, 2));
-
-    // Initialize secret masking
-    const initialMasked: Record<string, boolean> = {};
-    if (plugin.config_schema && plugin.config_schema.properties) {
-      Object.keys(plugin.config_schema.properties).forEach((prop) => {
-        const meta = plugin.config_schema.properties[prop];
-        if (
-          meta?.storage_class === "secret" ||
-          meta?.storage_class === "credential" ||
-          meta?.storage_class === "token" ||
-          /secret|key|token|password/i.test(prop)
-        ) {
-          initialMasked[prop] = true;
-        }
-      });
-    }
-    setMaskedFields(initialMasked);
+    setRevealedSecrets({});
   }, [plugin.config, plugin.config_schema]);
 
   const handleChange = (key: string, value: any) => {
-    const updated = { ...formData, [key]: value };
+    const updated = { ...formData };
+    if (value === undefined) {
+      delete updated[key];
+    } else {
+      updated[key] = value;
+    }
     setFormData(updated);
     setRawJsonStr(JSON.stringify(updated, null, 2));
     setJsonError(null);
@@ -53,6 +95,10 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
     setRawJsonStr(str);
     try {
       const parsed = JSON.parse(str);
+      if (!isPlainObject(parsed)) {
+        setJsonError("Configuration must be a JSON object.");
+        return;
+      }
       setFormData(parsed);
       setJsonError(null);
     } catch (e: any) {
@@ -66,8 +112,15 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
     await onSave(formData);
   };
 
+  const schemaProperties = plugin.config_schema?.properties || {};
+  const secretKeys = collectSecretKeys(schemaProperties, {
+    ...(isPlainObject(plugin.config) ? plugin.config : {}),
+    ...formData,
+  });
+
   const handleExport = () => {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(formData, null, 2));
+    const redacted = redactSecrets(formData, secretKeys);
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(redacted, null, 2));
     const downloadAnchor = document.createElement("a");
     downloadAnchor.setAttribute("href", dataStr);
     downloadAnchor.setAttribute("download", `${plugin.name}-config.json`);
@@ -77,23 +130,34 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
   };
 
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileReader = new FileReader();
-    if (e.target.files && e.target.files[0]) {
-      fileReader.readAsText(e.target.files[0], "UTF-8");
-      fileReader.onload = (event) => {
-        try {
-          const parsed = JSON.parse(event.target?.result as string);
-          setFormData(parsed);
-          setRawJsonStr(JSON.stringify(parsed, null, 2));
-          setJsonError(null);
-        } catch (err: any) {
-          setJsonError("Import failed: Invalid JSON file");
-        }
-      };
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      setJsonError(`Import failed: File exceeds ${MAX_IMPORT_BYTES / 1024} KB limit.`);
+      return;
     }
+    const fileReader = new FileReader();
+    fileReader.onerror = () => {
+      setJsonError("Import failed: Could not read file.");
+    };
+    fileReader.onload = (event) => {
+      try {
+        const parsed = JSON.parse(String(event.target?.result ?? ""));
+        if (!isPlainObject(parsed)) {
+          setJsonError("Import failed: JSON file must contain a top-level object.");
+          return;
+        }
+        setFormData(parsed);
+        setRawJsonStr(JSON.stringify(parsed, null, 2));
+        setJsonError(null);
+      } catch {
+        setJsonError("Import failed: Invalid JSON file");
+      }
+    };
+    fileReader.readAsText(file, "UTF-8");
+    e.target.value = "";
   };
 
-  const schemaProperties = plugin.config_schema?.properties || {};
   const propertyKeys = Array.from(
     new Set([...Object.keys(schemaProperties), ...Object.keys(formData)])
   );
@@ -103,11 +167,12 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <button
           type="button"
+          aria-expanded={isOpen}
           onClick={() => setIsOpen(!isOpen)}
           style={{
             background: "none",
             border: "none",
-            color: "var(--np-accent, #60a5fa)",
+            color: "var(--np-accent)",
             fontSize: "0.85rem",
             fontWeight: 600,
             cursor: "pointer",
@@ -119,6 +184,9 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
         >
           <Icon name="settings" style={{ width: "14px", height: "14px" }} />
           <span>{isOpen ? "Hide Configuration" : "Configure Plugin"} (v{plugin.config_version})</span>
+          {isDirty && (
+            <Badge tone="notable">Unsaved changes</Badge>
+          )}
         </button>
 
         {isOpen && (
@@ -127,10 +195,10 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
               type="button"
               onClick={() => setShowJsonMode(!showJsonMode)}
               style={{
-                background: "rgba(255, 255, 255, 0.06)",
-                border: "1px solid var(--np-surface-2, rgba(255, 255, 255, 0.1))",
+                background: "var(--np-surface-1)",
+                border: "1px solid var(--np-border)",
                 borderRadius: "4px",
-                color: "var(--np-subtext, #94a3b8)",
+                color: "var(--np-text-dim)",
                 fontSize: "0.75rem",
                 padding: "0.2rem 0.5rem",
                 cursor: "pointer",
@@ -142,10 +210,10 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
               type="button"
               onClick={() => setShowDiff(!showDiff)}
               style={{
-                background: "rgba(255, 255, 255, 0.06)",
-                border: "1px solid var(--np-surface-2, rgba(255, 255, 255, 0.1))",
+                background: "var(--np-surface-1)",
+                border: "1px solid var(--np-border)",
                 borderRadius: "4px",
-                color: "var(--np-subtext, #94a3b8)",
+                color: "var(--np-text-dim)",
                 fontSize: "0.75rem",
                 padding: "0.2rem 0.5rem",
                 cursor: "pointer",
@@ -158,42 +226,43 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
       </div>
 
       {isOpen && (
-        <form onSubmit={handleSubmit} style={{ marginTop: "1rem", background: "rgba(0,0,0,0.2)", padding: "1rem", borderRadius: "8px" }}>
+        <form onSubmit={handleSubmit} style={{ marginTop: "1rem", background: "var(--np-surface-recessed)", border: "1px solid var(--np-border)", padding: "1rem", borderRadius: "var(--np-radius-sm)" }}>
           {showDiff && (
-            <div style={{ marginBottom: "1rem", padding: "0.75rem", background: "rgba(0, 0, 0, 0.4)", borderRadius: "6px", fontFamily: "monospace", fontSize: "0.8rem" }}>
-              <div style={{ color: "#94a3b8", fontWeight: "bold", marginBottom: "0.25rem" }}>Live vs Raw Diff</div>
-              <div style={{ color: "#10b981" }}>Current: {JSON.stringify(plugin.config)}</div>
-              <div style={{ color: "#60a5fa" }}>Pending: {JSON.stringify(formData)}</div>
+            <div style={{ marginBottom: "1rem", padding: "0.75rem", background: "var(--np-surface-1)", border: "1px solid var(--np-border)", borderRadius: "var(--np-radius-sm)", fontFamily: "var(--np-font-mono)", fontSize: "var(--np-fs-xs)" }}>
+              <div style={{ color: "var(--np-text-dim)", fontWeight: 600, marginBottom: "0.25rem" }}>Live vs Raw Diff (secrets redacted)</div>
+              <div style={{ color: "var(--np-good)" }}>Current: {JSON.stringify(redactSecrets(isPlainObject(plugin.config) ? plugin.config : {}, secretKeys))}</div>
+              <div style={{ color: "var(--np-accent-strong)" }}>Pending: {JSON.stringify(redactSecrets(formData, secretKeys))}</div>
             </div>
           )}
 
           {showJsonMode ? (
             <div>
               <textarea
+                aria-label={`Raw JSON configuration for ${plugin.name}`}
                 value={rawJsonStr}
                 onChange={(e) => handleRawJsonChange(e.target.value)}
                 rows={8}
                 style={{
                   width: "100%",
-                  background: "#0d1117",
-                  color: "#e6edf3",
-                  fontFamily: "monospace",
-                  fontSize: "0.85rem",
-                  border: jsonError ? "1px solid #ef4444" : "1px solid #30363d",
-                  borderRadius: "6px",
+                  background: "var(--np-surface-1)",
+                  color: "var(--np-text)",
+                  fontFamily: "var(--np-font-mono)",
+                  fontSize: "var(--np-fs-sm)",
+                  border: jsonError ? "1px solid var(--np-finding)" : "1px solid var(--np-border-strong)",
+                  borderRadius: "var(--np-radius-sm)",
                   padding: "0.75rem",
                   boxSizing: "border-box",
                 }}
               />
               {jsonError && (
-                <div style={{ color: "#ef4444", fontSize: "0.8rem", marginTop: "0.25rem", display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                <div style={{ color: "var(--np-finding)", fontSize: "0.8rem", marginTop: "0.25rem", display: "flex", alignItems: "center", gap: "0.3rem" }}>
                   <Icon name="alertTriangle" style={{ width: "13px", height: "13px" }} />
                   <span>{jsonError}</span>
                 </div>
               )}
             </div>
           ) : propertyKeys.length === 0 ? (
-            <div style={{ color: "#94a3b8", fontSize: "0.85rem", fontStyle: "italic" }}>
+            <div style={{ color: "var(--np-text-dim)", fontSize: "0.85rem", fontStyle: "italic" }}>
               No configuration properties defined for this plugin.
             </div>
           ) : (
@@ -201,27 +270,33 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
               {propertyKeys.map((key) => {
                 const schema = schemaProperties[key] || {};
                 const value = formData[key] !== undefined ? formData[key] : schema.default ?? "";
-                const isSecret = maskedFields[key];
+                const isSecret = secretKeys.has(key);
+                const isRevealed = Boolean(revealedSecrets[key]);
+                const fieldId = `plugin-cfg-${plugin.name}-${key}`;
 
                 return (
                   <div key={key} style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <label style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--np-text, #e2e8f0)" }}>
-                        {key} {schema.type && <span style={{ color: "#64748b", fontWeight: "normal" }}>({schema.type})</span>}
+                      <label htmlFor={fieldId} style={{ fontSize: "0.82rem", fontWeight: 600, color: "var(--np-text)" }}>
+                        {key} {schema.type && <span style={{ color: "var(--np-text-mute)", fontWeight: "normal" }}>({schema.type})</span>}
                       </label>
                       {isSecret && (
                         <button
                           type="button"
-                          onClick={() => setMaskedFields({ ...maskedFields, [key]: !maskedFields[key] })}
-                          style={{ background: "none", border: "none", color: "#60a5fa", fontSize: "0.75rem", cursor: "pointer" }}
+                          aria-pressed={isRevealed}
+                          onClick={() =>
+                            setRevealedSecrets((prev) => ({ ...prev, [key]: !prev[key] }))
+                          }
+                          style={{ background: "none", border: "none", color: "var(--np-accent)", fontSize: "0.75rem", cursor: "pointer" }}
                         >
-                          {maskedFields[key] ? "Show Secret" : "Mask Secret"}
+                          {isRevealed ? "Mask Secret" : "Show Secret"}
                         </button>
                       )}
                     </div>
 
                     {schema.type === "boolean" ? (
                       <input
+                        id={fieldId}
                         type="checkbox"
                         checked={Boolean(value)}
                         onChange={(e) => handleChange(key, e.target.checked)}
@@ -229,32 +304,45 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
                       />
                     ) : schema.type === "integer" || schema.type === "number" ? (
                       <input
+                        id={fieldId}
                         type="number"
-                        value={value}
+                        value={value === null || Number.isNaN(value) ? "" : value}
                         min={schema.minimum}
                         max={schema.maximum}
-                        onChange={(e) => handleChange(key, schema.type === "integer" ? parseInt(e.target.value, 10) : parseFloat(e.target.value))}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw.trim() === "") {
+                            handleChange(key, undefined);
+                            return;
+                          }
+                          const parsed =
+                            schema.type === "integer" ? parseInt(raw, 10) : parseFloat(raw);
+                          if (!Number.isNaN(parsed)) {
+                            handleChange(key, parsed);
+                          }
+                        }}
                         style={{
-                          background: "var(--np-surface-1, #131b2a)",
-                          border: "1px solid var(--np-surface-2, rgba(255, 255, 255, 0.15))",
-                          borderRadius: "4px",
-                          color: "#fff",
+                          background: "var(--np-surface-1)",
+                          border: "1px solid var(--np-border-strong)",
+                          borderRadius: "var(--np-radius-xs)",
+                          color: "var(--np-text)",
                           padding: "0.4rem 0.6rem",
-                          fontSize: "0.85rem",
+                          fontSize: "var(--np-fs-sm)",
                         }}
                       />
                     ) : (
                       <input
-                        type={isSecret ? "password" : "text"}
+                        id={fieldId}
+                        type={isSecret && !isRevealed ? "password" : "text"}
                         value={typeof value === "object" ? JSON.stringify(value) : value}
                         onChange={(e) => handleChange(key, e.target.value)}
                         style={{
-                          background: "var(--np-surface-1, #131b2a)",
-                          border: "1px solid var(--np-surface-2, rgba(255, 255, 255, 0.15))",
-                          borderRadius: "4px",
-                          color: "#fff",
+                          background: "var(--np-surface-1)",
+                          border: "1px solid var(--np-border-strong)",
+                          borderRadius: "var(--np-radius-xs)",
+                          color: "var(--np-text)",
                           padding: "0.4rem 0.6rem",
-                          fontSize: "0.85rem",
+                          fontSize: "var(--np-fs-sm)",
                         }}
                       />
                     )}
@@ -270,10 +358,10 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
                 type="button"
                 onClick={handleExport}
                 style={{
-                  background: "rgba(255, 255, 255, 0.06)",
-                  border: "1px solid rgba(255, 255, 255, 0.1)",
+                  background: "var(--np-surface-1)",
+                  border: "1px solid var(--np-border)",
                   borderRadius: "4px",
-                  color: "#94a3b8",
+                  color: "var(--np-text-dim)",
                   fontSize: "0.75rem",
                   padding: "0.3rem 0.6rem",
                   cursor: "pointer",
@@ -287,10 +375,10 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
               </button>
               <label
                 style={{
-                  background: "rgba(255, 255, 255, 0.06)",
-                  border: "1px solid rgba(255, 255, 255, 0.1)",
+                  background: "var(--np-surface-1)",
+                  border: "1px solid var(--np-border)",
                   borderRadius: "4px",
-                  color: "#94a3b8",
+                  color: "var(--np-text-dim)",
                   fontSize: "0.75rem",
                   padding: "0.3rem 0.6rem",
                   cursor: "pointer",
@@ -306,7 +394,7 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
             </div>
 
             <div style={{ display: "flex", gap: "0.5rem" }}>
-              <Button type="button" variant="standard" disabled={busy} onClick={onReset}>
+              <Button type="button" variant="standard" disabled={busy} onClick={() => setConfirmResetOpen(true)}>
                 Restore Defaults
               </Button>
               <Button type="submit" variant="primary" disabled={busy || Boolean(jsonError)} busy={busy}>
@@ -314,6 +402,32 @@ export function PluginConfigForm({ plugin, onSave, onReset, busy }: PluginConfig
               </Button>
             </div>
           </div>
+          <Modal
+            open={confirmResetOpen}
+            onClose={() => setConfirmResetOpen(false)}
+            title="Restore default configuration?"
+            footer={
+              <div style={{ display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}>
+                <Button type="button" variant="standard" onClick={() => setConfirmResetOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => {
+                    setConfirmResetOpen(false);
+                    void onReset();
+                  }}
+                >
+                  Restore Defaults
+                </Button>
+              </div>
+            }
+          >
+            <p style={{ margin: 0, color: "var(--np-text-dim)" }}>
+              Revert <strong>{plugin.name}</strong> to its default settings? Any unsaved edits will be discarded.
+            </p>
+          </Modal>
         </form>
       )}
     </div>

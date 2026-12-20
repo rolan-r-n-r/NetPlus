@@ -77,6 +77,7 @@ export function Journey() {
   const {
     journey,
     loaded,
+    isSwitching,
     error,
     activeSessionId,
     selectedSessionId,
@@ -206,6 +207,7 @@ export function Journey() {
           <select
             id="journey-session-picker"
             className="np-session-bar__select"
+            aria-busy={isSwitching}
             value={activeSessionId ?? ""}
             onChange={(e) => setSelectedSessionId(Number(e.target.value) || null)}
           >

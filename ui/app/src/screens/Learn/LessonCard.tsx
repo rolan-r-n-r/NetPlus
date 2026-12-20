@@ -52,17 +52,17 @@ export function LessonCard({ lesson, onSelect }: LessonCardProps) {
             <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
               {status === "mastered" ? (
                 <>
-                  <Icon name="trophy" style={{ width: "12px", height: "12px", color: "var(--np-notable, #f59e0b)" }} />
+                  <Icon name="trophy" style={{ width: "12px", height: "12px", color: "var(--np-notable)" }} />
                   Mastered
                 </>
               ) : status === "completed" ? (
                 <>
-                  <Icon name="check" style={{ width: "12px", height: "12px", color: "var(--np-good, #10b981)" }} />
+                  <Icon name="check" style={{ width: "12px", height: "12px", color: "var(--np-good)" }} />
                   Completed
                 </>
               ) : status === "in_progress" ? (
                 <>
-                  <Icon name="clock" style={{ width: "12px", height: "12px", color: "var(--np-accent, #2fe0d6)" }} />
+                  <Icon name="clock" style={{ width: "12px", height: "12px", color: "var(--np-accent)" }} />
                   In Progress
                 </>
               ) : (
@@ -107,8 +107,8 @@ export function LessonCard({ lesson, onSelect }: LessonCardProps) {
       <footer style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "0.5rem", paddingTop: "0.5rem", borderTop: "1px solid var(--np-border)" }}>
         <div style={{ minWidth: "120px", display: "flex", alignItems: "center", gap: "0.5rem" }}>
           <span style={{ fontSize: "0.8rem", color: "var(--np-text-mute)" }}>Mastery:</span>
-          <div style={{ width: "80px", height: "6px", background: "var(--np-surface-3, #333)", borderRadius: "3px", overflow: "hidden" }}>
-            <div style={{ width: `${masteryPct}%`, height: "100%", background: "var(--np-accent, #2fe0d6)" }} />
+          <div style={{ width: "80px", height: "6px", background: "var(--np-surface-2)", borderRadius: "3px", overflow: "hidden" }}>
+            <div style={{ width: `${masteryPct}%`, height: "100%", background: "var(--np-accent)" }} />
           </div>
           <span style={{ fontSize: "0.8rem", fontWeight: 600 }}>{masteryPct}%</span>
         </div>

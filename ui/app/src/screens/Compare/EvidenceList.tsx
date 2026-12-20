@@ -6,6 +6,15 @@ export interface EvidenceListProps {
   evidence: readonly string[];
 }
 
+function parseEvidenceRef(item: string): { kind: "session" | "flow" | "packet"; id: number } | null {
+  const match = item.match(/\b(session|flow|packet)\s*#?(\d+)\b/i);
+  if (!match || !match[1] || !match[2]) return null;
+  const id = Number.parseInt(match[2], 10);
+  if (!Number.isFinite(id) || id <= 0) return null;
+  const kind = match[1].toLowerCase() as "session" | "flow" | "packet";
+  return { kind, id };
+}
+
 export function EvidenceList({ evidence }: EvidenceListProps) {
   const { t } = useTranslation(["compare"]);
   const { navigateToEvidence } = useEvidenceNavigation();
@@ -22,25 +31,25 @@ export function EvidenceList({ evidence }: EvidenceListProps) {
         </p>
       ) : (
         <ul role="list" style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-          {evidence.map((item, idx) => (
-            <li
-              key={idx}
-              role="listitem"
-              tabIndex={0}
-              className="np-session-diff__evidence"
-              onClick={() => navigateToEvidence({ kind: "session", id: idx + 1 }, "compare")}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  navigateToEvidence({ kind: "session", id: idx + 1 }, "compare");
-                }
-              }}
-              style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
-            >
-              <Icon name="search" style={{ width: 14, height: 14, color: "var(--np-accent)", flexShrink: 0 }} />
-              <span>{item}</span>
-            </li>
-          ))}
+          {evidence.map((item, idx) => {
+            const ref = parseEvidenceRef(item);
+            return (
+              <li key={idx} className="np-session-diff__evidence" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <Icon name="search" style={{ width: 14, height: 14, color: "var(--np-accent)", flexShrink: 0 }} />
+                {ref ? (
+                  <button
+                    type="button"
+                    onClick={() => navigateToEvidence(ref, "compare")}
+                    style={{ background: "none", border: "none", color: "inherit", font: "inherit", padding: 0, textAlign: "left", cursor: "pointer", textDecoration: "underline" }}
+                  >
+                    {item}
+                  </button>
+                ) : (
+                  <span>{item}</span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
