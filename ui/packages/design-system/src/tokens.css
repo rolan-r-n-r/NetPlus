@@ -1,254 +1,301 @@
-/* NetPulse design tokens — "Soft Signal": a calm, premium, light neumorphic
- * visual language (Linear / Arc / Nothing OS / Raycast / Vercel lineage).
+/* NetPulse design tokens — "Soft Signal v2": a calm, crisp, precision desktop
+ * observability language with full WCAG 2.1 AA light & dark parity.
  *
- * The single source of NetPulse's visual vocabulary: one place
- * defines what a surface, an accent, or a severity looks like, so every screen
- * agrees. The motif is still the pulse/waveform — signals traveling, made
- * visible — but expressed now as soft raised light surfaces (neumorphism),
- * frosted glass, a calm mint accent, and CALM (never alarmist) severity colors
- *
- *
- * Light is the default; the original deep-observatory dark theme is preserved
- * under [data-theme="dark"]. Color is never the sole carrier of meaning
- * — glyphs and labels always accompany it in the components. */
+ * Light is the default (:root); dark observatory lives under [data-theme="dark"].
+ * Color is never the sole carrier of meaning — glyphs and labels always pair with it.
+ * Confidence (neutral/indigo ramp) is STRICTLY separated from Severity (green/amber/crimson).
+ */
 
 :root {
   color-scheme: light;
 
-  /* ---- Surfaces: soft, airy, faintly cool white ---- */
-  --np-bg: #e9edf3;
-  --np-bg-grad: radial-gradient(1200px 720px at 78% -12%, #f2f5fb 0%, #e6eaf1 60%);
-  --np-surface-1: #eef1f7; /* the neumorphic plate — same family as bg, lifts via shadow */
-  --np-surface-2: #e4e8f0;
-  --np-surface-3: #d8deea;
-  --np-border: rgba(24, 34, 58, 0.06);
-  --np-border-strong: rgba(24, 34, 58, 0.12);
-  --np-hairline: rgba(24, 34, 58, 0.05);
+  /* ---- Surfaces: clean tonal stepping, high legibility ---- */
+  --np-bg: #f4f6fa;
+  --np-bg-grad: radial-gradient(1200px 720px at 82% -10%, #ffffff 0%, #f1f4f9 65%);
+  --np-surface-canvas: #f4f6fa;
+  --np-surface-0: #f4f6fa;
+  --np-surface-recessed: #ebeef5;
+  --np-surface-1: #ffffff;
+  --np-surface-2: #f8f9fc;
+  --np-surface-3: #eef1f6;
+  --np-surface-raised: #ffffff;
+  --np-surface-elevated: #ffffff;
+  --np-surface-overlay: #ffffff;
+  --np-bg-subtle: #eef2f7;
 
-  /* ---- Text ---- */
-  --np-text: #232a3a;
-  --np-text-dim: #5a6478;
-  --np-text-mute: #6e7890;
+  /* ---- Borders: crisp 1px structural hairlines ---- */
+  --np-border: rgba(15, 23, 42, 0.08);
+  --np-border-strong: rgba(15, 23, 42, 0.16);
+  --np-border-subtle: rgba(15, 23, 42, 0.05);
+  --np-hairline: rgba(15, 23, 42, 0.06);
 
-  /* ---- Accent: the pulse, now a calm mint ---- */
-  --np-accent: #57c9ac;
-  --np-accent-strong: #1d8f74;
-  --np-accent-soft: rgba(87, 201, 172, 0.16);
-  --np-accent-line: rgba(87, 201, 172, 0.42);
-  --np-accent-2: #7c83f7;
-  --np-accent-2-soft: rgba(124, 131, 247, 0.16);
-  /* Ink used on top of a filled accent surface (buttons, active pills). */
-  --np-on-accent: #08312a;
+  /* ---- Text (WCAG AA verified on #ffffff / #f4f6fa) ---- */
+  --np-text: #0f172a;
+  --np-text-primary: #0f172a;
+  --np-text-dim: #475569;
+  --np-subtext: #475569;
+  --np-text-mute: #64748b;
+  --np-text-muted: #64748b;
+  --np-muted: #64748b;
 
-  /* ---- Semantics: calm, not alarmist ---- */
-  --np-neutral: #97a0b4;
-  --np-good: #28926d;
-  --np-good-soft: rgba(53, 176, 133, 0.15);
-  --np-notable: #b87a1f;
-  --np-notable-soft: rgba(224, 152, 47, 0.16);
-  --np-finding: #c44d53;
-  --np-finding-soft: rgba(229, 107, 113, 0.15);
+  /* ---- Accent: calm precision teal (AA contrast) ---- */
+  --np-accent: #0f766e;
+  --np-accent-strong: #0d5c56;
+  --np-accent-soft: rgba(15, 118, 110, 0.1);
+  --np-accent-line: rgba(15, 118, 110, 0.35);
+  --np-accent-2: #4f46e5;
+  --np-accent-2-soft: rgba(79, 70, 229, 0.1);
+  --np-on-accent: #ffffff;
 
-  /* ---- Typography ---- */
+  /* ---- Semantics: calm, never alarmist ---- */
+  --np-neutral: #475569;
+  --np-neutral-soft: rgba(71, 85, 105, 0.09);
+  --np-info: #475569;
+  --np-info-soft: rgba(71, 85, 105, 0.09);
+  --np-good: #047857;
+  --np-good-soft: rgba(4, 120, 87, 0.1);
+  --np-success: #047857;
+  --np-notable: #b45309;
+  --np-notable-soft: rgba(180, 83, 9, 0.11);
+  --np-warning: #b45309;
+  --np-finding: #be123c;
+  --np-finding-soft: rgba(190, 18, 60, 0.1);
+
+  /* Semantic aliases (backward compatibility) */
+  --np-sem-failure: var(--np-finding);
+  --np-sem-investigate: var(--np-notable);
+  --np-sem-nominal: var(--np-good);
+  --np-sem-informational: var(--np-neutral);
+
+  /* ---- Confidence Ramp (STRICTLY non-alarm: slate -> indigo) ---- */
+  --np-conf-low: #64748b;
+  --np-conf-low-soft: rgba(100, 116, 139, 0.12);
+  --np-conf-mid: #4f46e5;
+  --np-conf-mid-soft: rgba(79, 70, 229, 0.11);
+  --np-conf-high: #3730a3;
+  --np-conf-high-soft: rgba(55, 48, 163, 0.13);
+
+  /* ---- Visualization Categorical Palette (CVD-safe, light mode) ---- */
+  --np-viz-1: #0f766e;
+  --np-viz-2: #4f46e5;
+  --np-viz-3: #0284c7;
+  --np-viz-4: #b45309;
+  --np-viz-5: #7c3aed;
+  --np-viz-6: #0f766e;
+  --np-viz-7: #64748b;
+
+  /* ---- Typography (11px absolute readability floor) ---- */
   --np-font: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --np-font-mono: "JetBrains Mono", "Cascadia Code", "SF Mono", ui-monospace, "Consolas", monospace;
-  --np-fs-2xs: 0.5625rem; /* 9px */
-  --np-fs-xs: 0.6875rem;   /* 11px */
-  --np-fs-sm: 0.78rem;     /* ~12.5px */
-  --np-fs-base: 0.875rem;  /* 14px */
-  --np-fs-md: 0.98rem;     /* ~16px */
-  --np-fs-lg: 1.22rem;     /* ~20px */
-  --np-fs-xl: 1.6rem;      /* ~26px */
-  --np-fs-2xl: 2.4rem;     /* ~38px — hero titles (ref "Verification stats") */
-  --np-lh: 1.55;
-  --np-tracking: 0.01em;
-  --np-tracking-wide: 0.08em;
+  --np-fs-2xs: 0.6875rem;   /* 11px — hard floor */
+  --np-fs-xs: 0.75rem;      /* 12px */
+  --np-fs-sm: 0.8125rem;    /* 13px */
+  --np-fs-base: 0.875rem;   /* 14px */
+  --np-fs-md: 0.9375rem;    /* 15px */
+  --np-fs-lg: 1.0625rem;    /* 17px */
+  --np-fs-xl: 1.375rem;     /* 22px */
+  --np-fs-2xl: 1.75rem;     /* 28px */
+  --np-lh: 1.5;
+  --np-lh-snug: 1.3;
+  --np-tracking: 0;
+  --np-tracking-wide: 0.06em;
 
   /* ---- Font weights ---- */
+  --np-fw-normal: 400;
   --np-fw-regular: 400;
-  --np-fw-medium: 550;
-  --np-fw-semibold: 650;
+  --np-fw-medium: 500;
+  --np-fw-semibold: 600;
   --np-fw-bold: 700;
-  --np-fw-heavy: 750;
+  --np-fw-heavy: 700;
 
   /* ---- Space: 4px grid ---- */
   --np-0: 2px;
+  --np-0-5: 2px;
   --np-1: 4px;
   --np-2: 8px;
   --np-3: 12px;
   --np-4: 16px;
-  --np-5: 24px;
-  --np-6: 32px;
-  --np-7: 48px;
-  --np-8: 64px;
+  --np-5: 20px;
+  --np-6: 24px;
+  --np-7: 32px;
+  --np-8: 48px;
 
-  /* ---- Radius: generous, pill-friendly ---- */
-  --np-radius-xs: 6px;
-  --np-radius-sm: 12px;
-  --np-radius: 18px;
-  --np-radius-lg: 28px;
+  /* ---- Radius: disciplined precision ---- */
+  --np-radius-xs: 4px;
+  --np-radius-sm: 8px;
+  --np-radius-md: 12px;
+  --np-radius: 12px;
+  --np-radius-lg: 16px;
   --np-radius-pill: 999px;
 
-  /* ---- Centralized Depth & Surface System ---- */
-  --np-surface-0: #e9edf3;
-  --np-surface-recessed: #e0e5ee;
-  --np-surface-raised: #eef1f7;
-  --np-surface-elevated: #f4f7fc;
-  --np-surface-overlay: #ffffff;
+  /* ---- Elevation: crisp hairlines + subtle ambient shadow ---- */
+  --np-elev-0: none;
+  --np-elev-1: 0 1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px var(--np-border);
+  --np-elev-2: 0 4px 12px -2px rgba(15, 23, 42, 0.08), 0 0 0 1px var(--np-border-strong);
+  --np-elev-3: 0 16px 40px -8px rgba(15, 23, 42, 0.16), 0 0 0 1px var(--np-border);
 
-  --np-neu-card: -6px -6px 14px var(--np-neu-highlight), 6px 6px 16px var(--np-neu-shadow);
-  --np-neu-control: -3px -3px 8px var(--np-neu-highlight), 3px 3px 9px var(--np-neu-shadow);
-  --np-neu-control-hover: -4px -4px 10px var(--np-neu-highlight), 4px 4px 12px var(--np-neu-shadow);
-  --np-neu-overlay: -10px -10px 24px var(--np-neu-highlight), 12px 12px 30px var(--np-neu-shadow);
+  /* Legacy shadow tokens mapped to clean v2 elevation */
+  --np-neu-highlight: rgba(255, 255, 255, 0.85);
+  --np-neu-shadow: rgba(15, 23, 42, 0.06);
+  --np-neu-card: var(--np-elev-1);
+  --np-neu-control: 0 1px 2px rgba(15, 23, 42, 0.05), 0 0 0 1px var(--np-border);
+  --np-neu-control-hover: 0 2px 6px rgba(15, 23, 42, 0.08), 0 0 0 1px var(--np-border-strong);
+  --np-neu-overlay: var(--np-elev-3);
+  --np-neu: var(--np-elev-1);
+  --np-neu-raised: var(--np-elev-1);
+  --np-neu-sm: var(--np-neu-control);
+  --np-neu-hover: var(--np-elev-2);
+  --np-neu-inset: inset 0 1px 2px rgba(15, 23, 42, 0.06), 0 0 0 1px var(--np-border);
+  --np-neu-lg: var(--np-elev-3);
+  --np-shadow: var(--np-elev-1);
+  --np-shadow-lg: var(--np-elev-3);
+  --np-glow: 0 0 0 1px var(--np-accent-line), 0 0 16px -6px var(--np-accent-soft);
 
-  /* ---- Centralized Semantic Tokens ---- */
-  --np-sem-failure: #c44d53;
-  --np-sem-investigate: #b87a1f;
-  --np-sem-nominal: #28926d;
-  --np-sem-informational: #6e7890;
-
-  /* ---- Neumorphic elevation: the signature dual light/dark soft shadow ----
-   * Raised plates catch light top-left, cast shadow bottom-right. Inset = pressed.
-   * Tuned against the --np-surface-1 plate; components apply these on that family. */
-  --np-neu-highlight: rgba(255, 255, 255, 0.92);
-  --np-neu-shadow: rgba(28, 40, 66, 0.12);
-  --np-neu: -7px -7px 16px var(--np-neu-highlight), 8px 8px 20px var(--np-neu-shadow);
-  --np-neu-sm: -4px -4px 9px var(--np-neu-highlight), 4px 4px 11px var(--np-neu-shadow);
-  --np-neu-hover: -5px -5px 12px var(--np-neu-highlight), 6px 6px 14px var(--np-neu-shadow);
-  --np-neu-inset: inset 3px 3px 7px rgba(28, 40, 66, 0.13),
-    inset -3px -3px 7px var(--np-neu-highlight);
-  --np-neu-lg: -12px -12px 28px var(--np-neu-highlight), 14px 14px 36px rgba(28, 40, 66, 0.16);
-
-  /* Legacy elevation aliases kept so any lingering usage still resolves. */
-  --np-shadow: var(--np-neu-sm);
-  --np-shadow-lg: var(--np-neu-lg);
-  --np-glow: 0 0 0 1px var(--np-accent-line), 0 0 24px -6px var(--np-accent-soft);
-
-  /* ---- Glass (frosted header / tooltips / overlays) ---- */
-  --np-glass-bg: rgba(255, 255, 255, 0.55);
-  --np-glass-border: rgba(255, 255, 255, 0.7);
-  --np-glass-blur: blur(18px) saturate(1.4);
+  /* ---- Glass (subtle overlays only) ---- */
+  --np-glass-bg: rgba(255, 255, 255, 0.82);
+  --np-glass-border: rgba(15, 23, 42, 0.08);
+  --np-glass-blur: blur(12px) saturate(1.2);
 
   /* ---- Motion ---- */
-  --np-t: 200ms cubic-bezier(0.4, 0, 0.2, 1);
-  --np-t-slow: 360ms cubic-bezier(0.4, 0, 0.2, 1);
+  --np-t-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
+  --np-t: 180ms cubic-bezier(0.2, 0, 0, 1);
+  --np-t-slow: 260ms cubic-bezier(0.2, 0, 0, 1);
 
-  /* ---- Z-index layers ---- */
-  --np-z-base: 1;
+  /* ---- Z-index canonical hierarchy ---- */
+  --np-z-base: 0;
   --np-z-elevated: 2;
-  --np-z-sticky: 5;
-  --np-z-tooltip: 50;
+  --np-z-sticky: 20;
+  --np-z-header: 40;
+  --np-z-popover: 60;
+  --np-z-drawer-backdrop: 80;
+  --np-z-drawer: 90;
   --np-z-overlay: 100;
+  --np-z-modal: 110;
+  --np-z-toast: 130;
+  --np-z-tooltip: 150;
 
   /* ---- Opacity ---- */
   --np-opacity-disabled: 0.5;
-  --np-opacity-muted: 0.6;
-  --np-opacity-hint: 0.45;
+  --np-opacity-muted: 0.65;
+  --np-opacity-hint: 0.5;
 
-  /* ---- Breakpoints (reference, used in @media rules) ----
-   * --np-bp-desktop: 1120px
-   * --np-bp-tablet: 720px
-   * --np-bp-mobile: 480px */
+  /* ---- Breakpoints (reference) ----
+   * sm: 640px | md: 960px | lg: 1280px (default Tauri 1200x800!) | xl: >1280px */
+  --np-bp-desktop: 1280px;
+  --np-bp-tablet: 960px;
+  --np-bp-mobile: 640px;
 
-  /* ---- Semantic Monitor Theme Tokens ---- */
-  --np-monitor-primary: #00f2fe;
-  --np-monitor-accent: #06b6d4;
-  --np-monitor-warning: #f59e0b;
-  --np-monitor-danger: #ef4444;
-  --np-monitor-success: #10b981;
-  --np-monitor-surface: #151d2a;
-  --np-monitor-surface-elevated: #1e293b;
-  --np-monitor-grid: rgba(0, 0, 0, 0.06);
-
-  /* ---- Layout ---- */
-  --np-rail: 76px;                     /* slim icon rail (ref) */
-  --np-rail-right-expanded: 300px;     /* right context rail expanded */
-  --np-rail-right-collapsed: 0px;     /* right context rail collapsed size (0px clean collapse) */
+  /* ---- Shell layout dimensions ---- */
+  --np-sidebar-expanded: 220px;
+  --np-sidebar-collapsed: 60px;
+  --np-rail: 60px;
+  --np-header-height: 52px;
+  --np-rail-right-expanded: 320px;
+  --np-rail-right-collapsed: 0px;
   --np-rail-right: var(--np-rail-right-expanded);
-  --np-breakpoint-rail-mobile: 1120px; /* RightRail responsive mobile boundary */
+  --np-breakpoint-rail-mobile: 1280px;
+
+  /* ---- Legacy monitor tokens aliased to theme-safe tokens ---- */
+  --np-monitor-primary: var(--np-accent);
+  --np-monitor-accent: var(--np-accent-2);
+  --np-monitor-warning: var(--np-notable);
+  --np-monitor-danger: var(--np-finding);
+  --np-monitor-success: var(--np-good);
+  --np-monitor-surface: var(--np-surface-1);
+  --np-monitor-surface-elevated: var(--np-surface-2);
+  --np-monitor-grid: var(--np-border-subtle);
 }
 
-/* ============================ Dark theme ============================
- * The original "deep observatory" identity, preserved and toggleable. */
+/* ============================ Dark theme ============================ */
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --np-bg: #0b0e14;
-  --np-bg-grad: radial-gradient(1200px 600px at 78% -10%, #141b2b 0%, #0b0e14 55%);
-  --np-surface-1: #131a26;
-  --np-surface-2: #161d2b;
-  --np-surface-3: #1e2636;
-  --np-border: rgba(255, 255, 255, 0.07);
-  --np-border-strong: rgba(255, 255, 255, 0.13);
-  --np-hairline: rgba(255, 255, 255, 0.05);
+  --np-bg: #0b0f17;
+  --np-bg-grad: radial-gradient(1200px 640px at 80% -12%, #131c2e 0%, #0b0f17 60%);
+  --np-surface-canvas: #0b0f17;
+  --np-surface-0: #0b0f17;
+  --np-surface-recessed: #080c12;
+  --np-surface-1: #121824;
+  --np-surface-2: #172030;
+  --np-surface-3: #1e293b;
+  --np-surface-raised: #121824;
+  --np-surface-elevated: #172030;
+  --np-surface-overlay: #1a2436;
+  --np-bg-subtle: #151e2e;
 
-  /* ---- Centralized Depth & Surface System (Dark Observatory) ---- */
-  --np-surface-0: #0a0d14;          /* Level 0: Deep matte substrate */
-  --np-surface-recessed: #0c1018;   /* Level 3: Sunken instruments / wells */
-  --np-surface-raised: #131a27;     /* Level 1: Primary structural plates */
-  --np-surface-elevated: #172132;   /* Level 2: Interactive tactile controls */
-  --np-surface-overlay: #1b2639;    /* Level 4: Floating popovers / tooltips */
+  --np-border: rgba(226, 232, 240, 0.08);
+  --np-border-strong: rgba(226, 232, 240, 0.16);
+  --np-border-subtle: rgba(226, 232, 240, 0.05);
+  --np-hairline: rgba(226, 232, 240, 0.06);
 
-  --np-highlight: rgba(255, 255, 255, 0.055);
+  --np-text: #e8edf5;
+  --np-text-primary: #e8edf5;
+  --np-text-dim: #9aa6ba;
+  --np-subtext: #9aa6ba;
+  --np-text-mute: #7c89a0;
+  --np-text-muted: #7c89a0;
+  --np-muted: #7c89a0;
+
+  --np-accent: #2dd4bf;
+  --np-accent-strong: #5eead4;
+  --np-accent-soft: rgba(45, 212, 191, 0.13);
+  --np-accent-line: rgba(45, 212, 191, 0.38);
+  --np-accent-2: #818cf8;
+  --np-accent-2-soft: rgba(129, 140, 248, 0.14);
+  --np-on-accent: #042f2e;
+
+  --np-neutral: #94a3b8;
+  --np-neutral-soft: rgba(148, 163, 184, 0.13);
+  --np-info: #94a3b8;
+  --np-info-soft: rgba(148, 163, 184, 0.13);
+  --np-good: #34d399;
+  --np-good-soft: rgba(52, 211, 153, 0.13);
+  --np-success: #34d399;
+  --np-notable: #fbbf24;
+  --np-notable-soft: rgba(251, 191, 36, 0.14);
+  --np-warning: #fbbf24;
+  --np-finding: #fb7185;
+  --np-finding-soft: rgba(251, 113, 133, 0.14);
+
+  --np-conf-low: #64748b;
+  --np-conf-low-soft: rgba(100, 116, 139, 0.18);
+  --np-conf-mid: #818cf8;
+  --np-conf-mid-soft: rgba(129, 140, 248, 0.15);
+  --np-conf-high: #a5b4fc;
+  --np-conf-high-soft: rgba(165, 180, 252, 0.16);
+
+  --np-viz-1: #2dd4bf;
+  --np-viz-2: #818cf8;
+  --np-viz-3: #38bdf8;
+  --np-viz-4: #fbbf24;
+  --np-viz-5: #a78bfa;
+  --np-viz-6: #34d399;
+  --np-viz-7: #94a3b8;
+
+  --np-highlight: rgba(255, 255, 255, 0.05);
   --np-highlight-strong: rgba(255, 255, 255, 0.09);
   --np-shadow-ambient: rgba(0, 0, 0, 0.45);
   --np-shadow-occlusion: rgba(0, 0, 0, 0.65);
 
-  --np-neu-card: 
-    inset 0 1px 0 var(--np-highlight),
-    0 1px 2px var(--np-shadow-ambient),
-    0 8px 24px -4px var(--np-shadow-ambient);
+  --np-elev-0: none;
+  --np-elev-1: 0 0 0 1px var(--np-border), inset 0 1px 0 var(--np-highlight);
+  --np-elev-2: 0 6px 18px -4px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--np-border-strong);
+  --np-elev-3: 0 20px 50px -10px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--np-border-strong);
 
-  --np-neu-control: 
-    inset 0 1px 0 var(--np-highlight-strong),
-    0 2px 6px var(--np-shadow-ambient);
+  --np-neu-highlight: var(--np-highlight);
+  --np-neu-shadow: var(--np-shadow-ambient);
+  --np-neu-card: var(--np-elev-1);
+  --np-neu-control: 0 0 0 1px var(--np-border), inset 0 1px 0 var(--np-highlight);
+  --np-neu-control-hover: 0 4px 12px var(--np-shadow-ambient), 0 0 0 1px var(--np-border-strong);
+  --np-neu-overlay: var(--np-elev-3);
+  --np-neu: var(--np-elev-1);
+  --np-neu-raised: var(--np-elev-1);
+  --np-neu-sm: var(--np-neu-control);
+  --np-neu-hover: var(--np-elev-2);
+  --np-neu-inset: inset 0 2px 5px rgba(0, 0, 0, 0.45), 0 0 0 1px var(--np-border);
+  --np-neu-lg: var(--np-elev-3);
 
-  --np-neu-control-hover: 
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 4px 12px var(--np-shadow-occlusion);
-
-  --np-neu-overlay: 
-    inset 0 1px 0 var(--np-highlight-strong),
-    0 16px 40px rgba(0, 0, 0, 0.7);
-
-  /* ---- Centralized Semantic Tokens ---- */
-  --np-sem-failure: #ef6167;
-  --np-sem-investigate: #f2b64d;
-  --np-sem-nominal: #46c48d;
-  --np-sem-informational: #8b93a8;
-
-  --np-text: #e7ebf3;
-  --np-text-dim: #9aa3b8;
-  --np-text-mute: #737d94;
-
-  --np-accent: #2fe0d6;
-  --np-accent-strong: #5cf0e7;
-  --np-accent-soft: rgba(47, 224, 214, 0.14);
-  --np-accent-line: rgba(47, 224, 214, 0.4);
-  --np-accent-2: #6f76f5;
-  --np-accent-2-soft: rgba(111, 118, 245, 0.16);
-  --np-on-accent: #06201e;
-
-  --np-neutral: #8b93a8;
-  --np-good: #46c48d;
-  --np-good-soft: rgba(70, 196, 141, 0.13);
-  --np-notable: #f2b64d;
-  --np-notable-soft: rgba(242, 182, 77, 0.13);
-  --np-finding: #ef6167;
-  --np-finding-soft: rgba(239, 97, 103, 0.13);
-
-  /* In dark, "neumorphism" reads as layered tactile dark plate:
-     a top highlight hairline + directional soft drop shadow. */
-  --np-neu-highlight: rgba(255, 255, 255, 0.05);
-  --np-neu-shadow: rgba(0, 0, 0, 0.5);
-  --np-neu: 0 1px 0 var(--np-neu-highlight) inset, 0 1px 2px var(--np-neu-shadow),
-    0 12px 30px rgba(0, 0, 0, 0.4);
-  --np-neu-sm: 0 1px 0 var(--np-neu-highlight) inset, 0 2px 8px var(--np-neu-shadow);
-  --np-neu-hover: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 4px 14px rgba(0, 0, 0, 0.6);
-  --np-neu-inset: inset 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 -1px 0 var(--np-neu-highlight);
-  --np-neu-lg: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 20px 50px rgba(0, 0, 0, 0.55);
-
-  --np-glass-bg: rgba(19, 26, 38, 0.6);
-  --np-glass-border: rgba(255, 255, 255, 0.08);
-  --np-glass-blur: blur(16px) saturate(1.2);
+  --np-glass-bg: rgba(18, 24, 36, 0.82);
+  --np-glass-border: rgba(226, 232, 240, 0.08);
+  --np-glass-blur: blur(12px) saturate(1.15);
 }

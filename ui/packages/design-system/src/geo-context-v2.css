@@ -1,0 +1,317 @@
+/* GeoContextCard v2 — token-only styles (zero raw hex, 11px floor, light/dark parity) */
+
+.np-geo-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--np-2);
+}
+
+.np-geo-card__title {
+  margin-top: 4px;
+}
+
+.np-geo-card__desc {
+  margin: 4px 0 0;
+  font-size: var(--np-fs-xs);
+  color: var(--np-text-dim);
+  line-height: 1.4;
+}
+
+.np-geo-card__list {
+  margin-top: var(--np-2);
+}
+
+.np-geo-card__val--accent {
+  font-size: var(--np-fs-xs);
+  color: var(--np-accent);
+}
+
+.np-geo-card__val--accent-strong {
+  font-size: var(--np-fs-xs);
+  color: var(--np-accent-strong);
+}
+
+.np-geo-card__val--dim {
+  font-size: var(--np-fs-xs);
+  color: var(--np-text-dim);
+}
+
+.np-geo-card__val--mute {
+  font-size: var(--np-fs-xs);
+  color: var(--np-text-mute);
+}
+
+.np-geo-card__val--warning {
+  font-size: var(--np-fs-xs);
+  color: var(--np-sem-warning);
+}
+
+.np-geo-card__link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--np-accent);
+  cursor: pointer;
+  text-decoration: underline;
+  font: inherit;
+}
+
+.np-geo-card__tombstone {
+  margin-top: var(--np-2);
+  padding: var(--np-2) var(--np-3);
+  background: var(--np-warning-soft);
+  border: 1px solid var(--np-sem-warning);
+  border-radius: var(--np-radius-sm);
+}
+
+.np-geo-card__tombstone-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--np-sem-warning);
+  font-weight: var(--np-fw-semibold);
+  font-size: var(--np-fs-xs);
+}
+
+.np-geo-card__tombstone-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.np-geo-card__tombstone-body {
+  margin: 4px 0 0;
+  font-size: var(--np-fs-xs);
+  color: var(--np-text-dim);
+}
+
+.np-geo-card__section {
+  margin-top: var(--np-3);
+}
+
+.np-geo-card__section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--np-2);
+  margin-bottom: 4px;
+}
+
+.np-geo-card__section-label {
+  font-size: var(--np-fs-2xs);
+  color: var(--np-text-dim);
+  display: block;
+  margin-bottom: 4px;
+}
+
+.np-geo-card__section-note {
+  font-size: var(--np-fs-2xs);
+  color: var(--np-accent);
+}
+
+.np-geo-card__sample-copy {
+  margin: 0 0 6px;
+  font-size: var(--np-fs-2xs);
+  color: var(--np-text-dim);
+}
+
+.np-geo-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.np-geo-card__chip {
+  font-size: var(--np-fs-2xs);
+}
+
+.np-geo-card__search {
+  width: 100%;
+  margin-bottom: 6px;
+  font-size: var(--np-fs-xs);
+  padding: 4px 8px;
+}
+
+.np-geo-card__controls {
+  margin-top: var(--np-3);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.np-geo-card__pills {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.np-geo-card__pill-btn {
+  font-size: var(--np-fs-2xs);
+  cursor: pointer;
+  border: none;
+}
+
+.np-geo-card__pill-btn--active {
+  background: var(--np-accent);
+  color: var(--np-on-accent);
+}
+
+.np-geo-card__member-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.np-geo-card__member-list--tall {
+  gap: 6px;
+  max-height: 240px;
+}
+
+.np-geo-card__member-name {
+  font-weight: var(--np-fw-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-geo-card__member-name--strong {
+  font-weight: var(--np-fw-semibold);
+  color: var(--np-text);
+}
+
+.np-geo-card__member-sub {
+  font-size: var(--np-fs-2xs);
+  color: var(--np-text-dim);
+}
+
+.np-geo-card__member-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.np-geo-card__member-bytes {
+  font-size: var(--np-fs-2xs);
+  color: var(--np-accent-strong);
+  margin-left: 6px;
+  flex-shrink: 0;
+  font-family: var(--np-font-mono);
+}
+
+.np-geo-card__empty {
+  font-size: var(--np-fs-xs);
+  color: var(--np-text-mute);
+  text-align: center;
+  padding: 8px;
+}
+
+.np-geo-card__stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: var(--np-2);
+}
+
+.np-geo-card__stat-tile {
+  padding: 6px 8px;
+  background: var(--np-surface-1);
+  border-radius: var(--np-radius-sm);
+  border: 1px solid var(--np-hairline);
+}
+
+.np-geo-card__stat-label {
+  font-size: var(--np-fs-2xs);
+  color: var(--np-text-mute);
+}
+
+.np-geo-card__stat-val {
+  font-size: var(--np-fs-sm);
+  font-weight: var(--np-fw-semibold);
+  color: var(--np-text);
+}
+
+.np-geo-card__stat-val--dim {
+  color: var(--np-text-dim);
+}
+
+.np-geo-card__stat-val--accent {
+  color: var(--np-accent);
+}
+
+.np-geo-card__stat-val--warning {
+  color: var(--np-sem-warning);
+}
+
+.np-geo-card__unresolved-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  background: var(--np-surface-1);
+  border-radius: var(--np-radius-xs);
+  border: 1px solid var(--np-hairline);
+  text-align: left;
+  width: 100%;
+}
+
+.np-geo-card__unresolved-row--clickable {
+  cursor: pointer;
+}
+
+.np-geo-card__unresolved-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--np-2);
+}
+
+.np-geo-card__unresolved-title {
+  font-weight: var(--np-fw-semibold);
+  font-size: var(--np-fs-xs);
+}
+
+.np-geo-card__unresolved-bytes {
+  font-size: var(--np-fs-xs);
+}
+
+.np-geo-card__unresolved-bytes--dim {
+  color: var(--np-text-dim);
+}
+
+.np-geo-card__unresolved-tags {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.np-geo-card__precision-tag {
+  font-size: var(--np-fs-2xs);
+  padding: 1px 4px;
+  border-radius: var(--np-radius-xs);
+  font-weight: var(--np-fw-semibold);
+  background: var(--np-surface-2);
+  color: var(--np-text-dim);
+}
+
+.np-geo-card__precision-tag--country {
+  background: var(--np-accent-soft);
+  color: var(--np-accent);
+}
+
+.np-geo-card__precision-tag--network {
+  background: var(--np-warning-soft);
+  color: var(--np-sem-warning);
+}
+
+.np-geo-card__explanation {
+  font-size: var(--np-fs-2xs);
+  color: var(--np-text-mute);
+  margin-top: 1px;
+}

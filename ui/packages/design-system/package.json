@@ -7,6 +7,9 @@
   "type": "module",
   "exports": {
     "./styles.css": "./src/index.css",
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/tokens.css",
+    "./shell-v2.css": "./src/shell-v2.css",
+    "./components-v2.css": "./src/components-v2.css",
+    "./geo-context-v2.css": "./src/geo-context-v2.css"
   }
 }

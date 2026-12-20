@@ -424,7 +424,7 @@ button {
 }
 
 /* Collapsed Desktop Clean 0px Hide */
-@media (min-width: 1121px) {
+@media (min-width: 1281px) {
   .np-rail-right--collapsed {
     display: none !important;
   }
@@ -5866,8 +5866,8 @@ button {
  * Small:    <= 480px down to 320px
  */
 
-/* ---- Tablet & Medium Viewports (<= 1120px: --np-breakpoint-rail-mobile) ---- */
-@media (min-width: 1121px) {
+/* ---- Tablet & Medium Viewports (<= 1280px: --np-breakpoint-rail-mobile) ---- */
+@media (min-width: 1281px) {
   .np-rail-backdrop {
     display: none !important;
   }
@@ -5876,7 +5876,7 @@ button {
   }
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1280px) {
   .np-app {
     grid-template-columns: var(--np-rail) minmax(0, 1fr);
   }
@@ -5885,17 +5885,15 @@ button {
     display: none;
   }
 
-  /* Translucent overlay backdrop */
+  /* Translucent overlay backdrop — strictly below drawer z-index */
   .np-rail-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    z-index: 999;
+    background: rgba(15, 23, 42, 0.5);
+    z-index: var(--np-z-drawer-backdrop, 80);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.25s ease;
+    transition: opacity 0.2s ease;
   }
   .np-rail-backdrop--open {
     opacity: 1;
@@ -5910,16 +5908,16 @@ button {
     bottom: 0;
     width: 320px;
     max-width: 85vw;
-    background: var(--np-bg);
+    background: var(--np-surface-1);
     border-left: 1px solid var(--np-border);
-    box-shadow: var(--np-neu-lg);
-    z-index: 1000;
+    box-shadow: var(--np-elev-3);
+    z-index: var(--np-z-drawer, 90);
     padding: var(--np-4);
     overflow-y: auto;
     visibility: hidden;
     pointer-events: none;
     transform: translateX(100%);
-    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s ease;
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.25s ease;
   }
   .np-rail-right--mobile-open {
     visibility: visible;
@@ -5998,7 +5996,7 @@ button {
   }
   .np-nav__group-label {
     margin: 0 var(--np-1);
-    font-size: 0.625rem;
+    font-size: var(--np-fs-2xs);
     max-width: none;
   }
   .np-nav__items {
@@ -8056,20 +8054,19 @@ svg path {
 /* 1. Capture & System Health Telemetry Strip (Level 3 Recessed Trench) */
 .np-health-strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--np-3);
-  padding: 6px 16px;
+  gap: var(--np-1) var(--np-2);
+  padding: 6px 14px;
   background: var(--np-surface-recessed);
   border: 1px solid var(--np-border);
-  border-radius: var(--np-radius-pill);
+  border-radius: var(--np-radius-md);
   font-size: var(--np-fs-xs);
   color: var(--np-text-dim);
   margin-bottom: var(--np-3);
   box-shadow: var(--np-neu-inset);
-  white-space: nowrap;
+  max-width: 100%;
   overflow: visible;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
   min-height: 32px;
 }
 .np-health-strip::-webkit-scrollbar {
@@ -8082,7 +8079,7 @@ svg path {
   gap: 6px;
   flex-shrink: 0;
   white-space: nowrap;
-  max-width: 280px;
+  max-width: 100%;
   position: relative;
   cursor: default;
   border-radius: var(--np-radius-xs, 4px);
@@ -8149,6 +8146,7 @@ svg path {
 
 .np-health-strip__val {
   font-family: var(--np-font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--np-text);
   font-weight: var(--np-fw-semibold);
   overflow: hidden;
@@ -8633,9 +8631,9 @@ svg path {
   margin-bottom: var(--np-5);
   padding: var(--np-4);
   background: var(--np-surface-1);
-  border: 1px solid var(--np-hairline);
+  border: 1px solid var(--np-border);
   border-radius: var(--np-radius);
-  box-shadow: var(--np-neu);
+  box-shadow: inset 0 1px 0 var(--np-highlight);
   position: relative;
 }
 
@@ -8674,13 +8672,13 @@ svg path {
 .np-filter-search-input {
   width: 100%;
   background: var(--np-surface-2);
-  border: 1px solid var(--np-hairline);
+  border: 1px solid var(--np-border);
   border-radius: var(--np-radius-pill);
   padding: 8px 38px 8px 40px;
   font-size: var(--np-fs-sm);
   font-family: var(--np-font);
   color: var(--np-text);
-  box-shadow: var(--np-neu-inset);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.2);
   outline: none;
   min-height: 38px;
   transition: border-color var(--np-t), box-shadow var(--np-t);
@@ -8740,8 +8738,8 @@ svg path {
   font-size: var(--np-fs-xs);
   color: var(--np-text-mute);
   background: var(--np-surface-2);
-  border: 1px solid var(--np-hairline);
-  box-shadow: var(--np-neu-inset);
+  border: 1px solid var(--np-border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
   padding: 6px 12px;
   border-radius: var(--np-radius-pill);
   white-space: nowrap;
@@ -8754,24 +8752,17 @@ svg path {
   font-weight: var(--np-fw-bold);
 }
 
-/* Neumorphic Segmented Tab Row / Recessed Track */
+/* Segmented Filter Tab Row — wraps cleanly so no category is ever clipped */
 .np-filter-tabs-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  overflow-x: auto;
+  gap: 4px;
   padding: 4px;
   background: var(--np-surface-2);
-  border: 1px solid var(--np-hairline);
-  border-radius: var(--np-radius-pill);
-  box-shadow: var(--np-neu-inset);
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  scroll-snap-type: x proximity;
-}
-
-.np-filter-tabs-row::-webkit-scrollbar {
-  display: none;
+  border: 1px solid var(--np-border);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.18);
 }
 
 /* Individual Filter Tab Pill */
@@ -8779,21 +8770,20 @@ svg path {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   background: transparent;
   border: 1px solid transparent;
   color: var(--np-text-dim);
   font-family: var(--np-font);
   font-size: var(--np-fs-xs);
   font-weight: var(--np-fw-medium);
-  padding: 6px 12px;
+  padding: 6px 10px;
   min-height: 32px;
-  border-radius: var(--np-radius-pill);
+  border-radius: 8px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  scroll-snap-align: start;
-  transition: color var(--np-t), background var(--np-t), box-shadow var(--np-t), transform var(--np-t);
+  transition: color var(--np-t), background var(--np-t), border-color var(--np-t), box-shadow var(--np-t), transform var(--np-t);
   user-select: none;
 }
 
@@ -8835,13 +8825,13 @@ svg path {
   box-shadow: var(--np-neu-inset);
 }
 
-/* Active Tab - Tactile Raised Plate with Multi-Cues */
+/* Active Tab - Crisp Single-Border Highlight with Multi-Cues */
 .np-filter-tab-pill--active {
-  background: var(--np-surface-1);
+  background: var(--np-accent-soft);
   color: var(--np-accent-strong);
   font-weight: var(--np-fw-bold);
-  border-color: var(--np-hairline);
-  box-shadow: var(--np-neu-sm);
+  border-color: var(--np-accent-line);
+  box-shadow: inset 0 1px 0 var(--np-highlight);
 }
 
 .np-filter-tab-pill--active .np-filter-tab-icon {
@@ -9204,8 +9194,8 @@ svg path {
 
 .np-geomap-hud {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  align-items: center;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  align-items: start;
   gap: var(--np-3);
   padding: 10px 18px;
   background: var(--np-surface-recessed);
