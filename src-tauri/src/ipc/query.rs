@@ -5,8 +5,8 @@ use netpulse_engine::education::{
     explorer_browse, explorer_search, handshake_animation_for_flow, present_education,
     present_journey_for_session,
 };
-use netpulse_engine::export::{preview as export_preview, Sanitizer};
-use netpulse_engine::pipeline::{present, present_window};
+use netpulse_engine::export::preview as export_preview;
+use netpulse_engine::pipeline::{narratives_view, present};
 use netpulse_engine::security::{ask_assistant, present_security};
 
 /// Execute a historical or aggregated read query against the shell app state.
@@ -26,19 +26,20 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
             to_mono_nanos,
             depth,
         } => {
-            let view = present_window(
-                &store,
-                crate::to_depth(depth),
-                stats,
-                None,
-                None,
-                None,
-                from_mono_nanos,
-                to_mono_nanos,
-            );
-            Ok(QueryResponse::NarrativeFeed {
-                cards: view.narratives,
-            })
+            // Avoid computing the full monitor snapshot (including OS socket lookups)
+            // when only narrative cards are requested.
+            let narratives = narratives_view(&store, crate::to_depth(depth));
+            let cards = if from_mono_nanos.is_some() || to_mono_nanos.is_some() {
+                let lo = from_mono_nanos.unwrap_or(0);
+                let hi = to_mono_nanos.unwrap_or(u64::MAX);
+                narratives
+                    .into_iter()
+                    .filter(|c| c.at_mono_nanos >= lo && c.at_mono_nanos <= hi)
+                    .collect()
+            } else {
+                narratives
+            };
+            Ok(QueryResponse::NarrativeFeed { cards })
         }
         Query::MonitorSnapshot {
             from_mono_nanos,
@@ -65,13 +66,21 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
                 to_mono_nanos,
             );
             // Capture lifecycle strictly dominates: if capture is not running,
-            // telemetry_state is Standby, regardless of historical flows in store.
-            if !capture_running {
-                monitor.telemetry_state = netpulse_api::dto::TelemetryStateDto::Standby;
-            } else if active_stats.received > 0 || !store.session_ids().is_empty() {
+            // telemetry_state is Standby; while running, use the shared freshness
+            // evaluator (Standby until first batch, Active <= 3s, Stale > 3s).
+            let last_batch = state.last_non_empty_batch.lock().ok().and_then(|g| *g);
+            monitor.telemetry_state = netpulse_engine::monitor::evaluate_telemetry_state(
+                capture_running,
+                last_batch,
+                std::time::Instant::now(),
+            );
+            // If capture is running with pre-seeded/offline data and no batch timestamp yet,
+            // treat populated store as Active rather than Standby.
+            if capture_running
+                && last_batch.is_none()
+                && (active_stats.received > 0 || !store.session_ids().is_empty())
+            {
                 monitor.telemetry_state = netpulse_api::dto::TelemetryStateDto::Active;
-            } else {
-                monitor.telemetry_state = netpulse_api::dto::TelemetryStateDto::Standby;
             }
             Ok(QueryResponse::MonitorSnapshot { snapshot: monitor })
         }
@@ -92,6 +101,54 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
                 })
                 .unwrap_or_default();
             Ok(QueryResponse::Journey { sentences })
+        }
+        Query::GetFlow { flow_id } => {
+            let flow = store.flow(flow_id).map(|f| {
+                let attribution = state
+                    .correlator
+                    .lock()
+                    .ok()
+                    .map(|corr| corr.attribute(&f.key, f.first_ts.mono_nanos))
+                    .unwrap_or_else(Attribution::unknown);
+                let process_name = match (attribution.pid, state.sockets.as_ref()) {
+                    (Some(pid), Some(source)) => {
+                        source.process_info(pid).ok().flatten().map(|p| p.name)
+                    }
+                    _ => None,
+                };
+                let dst_hostnames = store
+                    .names_for(&f.key.dst_ip)
+                    .iter()
+                    .map(|h| h.name.clone())
+                    .collect();
+                let rtt_ms = f
+                    .stats
+                    .rtt_estimate_nanos
+                    .map(|ns| (ns as f64) / 1_000_000.0);
+                netpulse_api::FlowDetailDto {
+                    flow_id: f.id,
+                    src_ip: f.key.src_ip.to_string(),
+                    src_port: f.key.src_port,
+                    dst_ip: f.key.dst_ip.to_string(),
+                    dst_port: f.key.dst_port,
+                    l4_proto: format!("{:?}", f.l4).to_uppercase(),
+                    l7_proto: format!("{:?}", f.l7),
+                    state: format!("{:?}", f.state).to_uppercase(),
+                    bytes: f.stats.bytes,
+                    packets: f.stats.packets,
+                    rtt_ms,
+                    retransmits: f.stats.retransmits,
+                    loss_indicators: f.stats.loss_indicators,
+                    first_ts_mono_nanos: f.first_ts.mono_nanos,
+                    first_ts_wall_nanos: f.first_ts.wall_nanos,
+                    last_ts_mono_nanos: f.last_ts.mono_nanos,
+                    last_ts_wall_nanos: f.last_ts.wall_nanos,
+                    pid: attribution.pid.and_then(|p| u32::try_from(p).ok()),
+                    process_name,
+                    dst_hostnames,
+                }
+            });
+            Ok(QueryResponse::FlowDetail { flow })
         }
         Query::AttributionOfFlow { flow_id } => {
             let attribution = match store.flow(flow_id) {
@@ -267,10 +324,18 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
                         .unwrap_or(0)
                 };
 
+                let start_wall_ms = flows
+                    .iter()
+                    .map(|f| f.first_ts.wall_nanos)
+                    .filter(|&w| w > 1_000_000_000_000_000_000) // plausible epoch ns (>= 2001)
+                    .min()
+                    .map(|w| w / 1_000_000);
+
                 sessions.push(SessionSummaryDto {
                     id: s.id,
                     domain,
                     start_mono_nanos,
+                    start_wall_ms,
                     flow_count,
                 });
             }
@@ -286,12 +351,17 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
                 state: netpulse_engine::project::replay_state_dto(&s),
             })
         }
-        Query::ExportPreview { selection, format } => {
+        Query::ExportPreview {
+            selection,
+            format,
+            level,
+        } => {
+            let sanitizer = level.map(crate::to_sanitizer).unwrap_or_default();
             let preview = export_preview(
                 &store,
                 &crate::to_selection(selection),
                 crate::to_format(format),
-                &Sanitizer::default(),
+                &sanitizer,
             );
             Ok(QueryResponse::ExportPreview {
                 preview: netpulse_engine::project::export_preview_dto(&preview),
@@ -407,6 +477,7 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
                 status: overall.into(),
                 uptime_secs: state.started_at.elapsed().as_secs(),
                 capture_running,
+                recording_active: false,
                 active_flows: flow_count,
                 active_sessions: session_count,
                 store_records: (flow_count + session_count) as u64,
@@ -431,6 +502,9 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
         }
         Query::RunPing { target, count } => {
             use netpulse_platform::diagnostics::{DiagnosticProbe, PingProbe};
+            if !is_valid_probe_target(&target) {
+                return Err(format!("invalid probe target: {target}"));
+            }
             let (_probe_permit, cancel) = probe_cancel(state)?;
             // A probe can block for seconds; never hold the store lock across it.
             drop(store);
@@ -456,6 +530,9 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
             max_hops,
         } => {
             use netpulse_platform::diagnostics::{DiagnosticProbe, TracerouteProbe};
+            if !is_valid_probe_target(&target) {
+                return Err(format!("invalid probe target: {target}"));
+            }
             let (_probe_permit, cancel) = probe_cancel(state)?;
             drop(store);
             let probe = TracerouteProbe::new(target, transport, max_hops);
@@ -479,6 +556,11 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
         }
         Query::RunBufferbloatTest { target } => {
             use netpulse_platform::diagnostics::{BufferbloatProbe, DiagnosticProbe};
+            if let Some(ref t) = target {
+                if !is_valid_probe_target(t) {
+                    return Err(format!("invalid probe target: {t}"));
+                }
+            }
             let (_probe_permit, cancel) = probe_cancel(state)?;
             drop(store);
             let probe = BufferbloatProbe::new(target);
@@ -511,6 +593,9 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
         }
         Query::RunDnsProbe { target } => {
             use netpulse_platform::diagnostics::{DiagnosticProbe, DnsProbe};
+            if !is_valid_probe_target(&target) {
+                return Err(format!("invalid probe target: {target}"));
+            }
             let (_probe_permit, cancel) = probe_cancel(state)?;
             drop(store);
             let probe = DnsProbe::new(target);
@@ -528,6 +613,9 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
         }
         Query::RunHttpProbe { url } => {
             use netpulse_platform::diagnostics::{DiagnosticProbe, HttpProbe};
+            if !is_valid_probe_target(&url) {
+                return Err(format!("invalid probe target: {url}"));
+            }
             let (_probe_permit, cancel) = probe_cancel(state)?;
             drop(store);
             let probe = HttpProbe::new(url);
@@ -570,8 +658,24 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
             session_id_a,
             session_id_b,
         } => {
-            let report =
-                netpulse_flow::diff::SessionDiffEngine::compare(session_id_a, session_id_b);
+            let flows_a = store.flows_for_session(session_id_a);
+            let flows_b = store.flows_for_session(session_id_b);
+            let mut events_a = Vec::new();
+            for f in &flows_a {
+                events_a.extend_from_slice(store.events_for_flow(f.id));
+            }
+            let mut events_b = Vec::new();
+            for f in &flows_b {
+                events_b.extend_from_slice(store.events_for_flow(f.id));
+            }
+            let report = netpulse_flow::diff::SessionDiffEngine::compare_with_data(
+                session_id_a,
+                session_id_b,
+                &flows_a,
+                &flows_b,
+                &events_a,
+                &events_b,
+            );
             Ok(QueryResponse::SessionDiff {
                 diff: netpulse_api::SessionDiffDto {
                     session_id_a: report.session_id_a,
@@ -622,8 +726,9 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
                     match probe.run(cancel) {
                         Ok(out) => {
                             let (status, lat) = match out.status.as_str() {
-                                "Reachable" => (StageProbeStatusDto::Success, Some(1.0)),
-                                "Degraded" => (StageProbeStatusDto::Degraded, Some(15.0)),
+                                "discovered" | "Reachable" => (StageProbeStatusDto::Success, None),
+                                "Degraded" => (StageProbeStatusDto::Degraded, None),
+                                "cancelled" => (StageProbeStatusDto::Error, None),
                                 _ => (StageProbeStatusDto::Error, None),
                             };
                             StageProbeResultDto {
@@ -778,7 +883,8 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
                     };
 
                     use netpulse_platform::diagnostics::HttpProbe;
-                    let url = if !t.starts_with("http://") && !t.starts_with("https://") {
+                    let lower = t.to_ascii_lowercase();
+                    let url = if !lower.starts_with("http://") && !lower.starts_with("https://") {
                         format!("https://{t}")
                     } else {
                         t.clone()
@@ -865,19 +971,19 @@ pub fn execute_query(state: &AppState, query: Query) -> Result<QueryResponse, St
                     let probe = PingProbe::new(t.clone(), 4);
                     match probe.run(cancel) {
                         Ok(out) => {
-                            let status = if out.loss_pct >= 100.0 {
-                                StageProbeStatusDto::Timeout
+                            let (status, latency_ms) = if out.loss_pct >= 100.0 {
+                                (StageProbeStatusDto::Timeout, None)
                             } else if out.loss_pct > 0.0 {
-                                StageProbeStatusDto::Degraded
+                                (StageProbeStatusDto::Degraded, Some(out.avg_rtt_ms))
                             } else {
-                                StageProbeStatusDto::Success
+                                (StageProbeStatusDto::Success, Some(out.avg_rtt_ms))
                             };
                             StageProbeResultDto {
                                 stage,
                                 probe_type: "PingProbe".to_string(),
                                 target: Some(t),
                                 status,
-                                latency_ms: Some(out.avg_rtt_ms),
+                                latency_ms,
                                 summary: format!(
                                     "Ping to {}: avg {:.1} ms (loss: {:.0}%)",
                                     out.target, out.avg_rtt_ms, out.loss_pct

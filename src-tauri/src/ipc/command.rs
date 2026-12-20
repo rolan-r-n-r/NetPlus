@@ -11,6 +11,7 @@ pub fn execute_command(state: &AppState, command: Command) -> Result<CommandResu
     match command {
         Command::SetDepth { depth } => {
             *state.depth.lock().map_err(|_| "state poisoned")? = crate::to_depth(depth);
+            state.save_depth_preference(depth);
             let handle = match state.app_handle.lock() {
                 Ok(g) => g.clone(),
                 Err(p) => p.into_inner().clone(),

@@ -98,6 +98,9 @@ pub(crate) struct AppState {
     pub(crate) registry: Arc<Mutex<PluginRegistry>>,
     /// Handle to the running live capture, if any. `None` when idle.
     pub(crate) capture: Arc<Mutex<Option<CaptureControl>>>,
+    /// Instant of the last non-empty live capture batch, shared with `Query::MonitorSnapshot`
+    /// so pull queries accurately report `Stale` when packets stop arriving.
+    pub(crate) last_non_empty_batch: Arc<Mutex<Option<std::time::Instant>>>,
     /// The time-indexed flow→process correlator, fed socket-table
     /// snapshots by the capture loop and queried by `AttributionOfFlow`.
     pub(crate) correlator: Arc<Mutex<Correlator>>,
@@ -114,6 +117,8 @@ pub(crate) struct AppState {
     pub(crate) progress_store: Arc<Mutex<netpulse_learn::ProgressStore>>,
     /// Custom path override for progress persistence (e.g. for deterministic isolated unit tests).
     pub(crate) progress_path: Option<std::path::PathBuf>,
+    /// Custom path override for user preferences persistence (`app_preferences.json`).
+    pub(crate) preferences_path: Option<std::path::PathBuf>,
     /// Atomic once-guard guaranteeing shutdown sequence executes exactly once.
     pub(crate) shutting_down: Arc<AtomicBool>,
     /// Process start instant, so health reporting states real uptime.
@@ -138,6 +143,13 @@ impl AppState {
     pub(crate) fn save_progress(&self, store: &netpulse_learn::ProgressStore) {
         save_progress_store(store, self.progress_path.as_deref());
     }
+
+    /// Persist projection depth preference when a preferences path is configured.
+    pub(crate) fn save_depth_preference(&self, depth: netpulse_api::ProjectionDepth) {
+        if let Some(path) = self.preferences_path.as_deref() {
+            save_app_preferences(path, &AppPreferences { depth });
+        }
+    }
 }
 
 /// Scope guard that guarantees a completion signal is sent when live_loop exits
@@ -159,6 +171,34 @@ pub(crate) struct CaptureControl {
     pub(crate) stop: Arc<AtomicBool>,
     pub(crate) done_rx: std::sync::mpsc::Receiver<()>,
     pub(crate) handle: std::thread::JoinHandle<()>,
+}
+
+/// Persisted user preferences (`app_preferences.json`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct AppPreferences {
+    pub(crate) depth: netpulse_api::ProjectionDepth,
+}
+
+pub(crate) fn load_app_preferences(path: &std::path::Path) -> Option<AppPreferences> {
+    let data = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str::<AppPreferences>(&data).ok()
+}
+
+pub(crate) fn save_app_preferences(path: &std::path::Path, prefs: &AppPreferences) {
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(prefs) {
+        let tmp_path = path.with_extension(format!("tmp.{}", std::process::id()));
+        if std::fs::write(&tmp_path, &json).is_ok() {
+            if std::fs::rename(&tmp_path, path).is_err() {
+                let _ = std::fs::write(path, json);
+                let _ = std::fs::remove_file(&tmp_path);
+            }
+        } else {
+            let _ = std::fs::write(path, json);
+        }
+    }
 }
 
 /// Resolve the canonical persistent file path for learning progress.
@@ -229,6 +269,7 @@ impl Default for AppState {
             replay: Arc::new(Mutex::new(None)),
             registry: Arc::new(Mutex::new(seed_registry())),
             capture: Arc::new(Mutex::new(None)),
+            last_non_empty_batch: Arc::new(Mutex::new(None)),
             correlator: Arc::new(Mutex::new(Correlator::new())),
             sockets: netpulse_platform::socket_table(),
             health_stop: Arc::new(AtomicBool::new(false)),
@@ -236,6 +277,7 @@ impl Default for AppState {
             app_handle: Arc::new(Mutex::new(None)),
             progress_store: Arc::new(Mutex::new(load_progress_store(None))),
             progress_path: None,
+            preferences_path: None,
             shutting_down: Arc::new(AtomicBool::new(false)),
             started_at: std::time::Instant::now(),
             probe_gate: Arc::new(ProbeGate::new()),
@@ -320,11 +362,11 @@ impl Drop for ProbePermit {
 /// The capability token for the loopback browser transport.
 ///
 /// `NETPULSE_BRIDGE_TOKEN` sets it explicitly (share the same value with the UI dev
-/// server). Otherwise a per-process token is derived from process-local entropy and
-/// logged, and the browser bridge stays usable only for someone who can read the
-/// shell's output. This is a same-machine capability check, not a substitute for
-/// filesystem permissions: it stops blind cross-origin/other-local-process access,
-/// and the bridge additionally validates `Host` and the request `Origin`.
+/// server). Otherwise a per-process 256-bit token is derived from OS-seeded
+/// `RandomState` entropy (4 independent instances, zero unsafe, zero new deps)
+/// combined with process metadata and hashed with SHA-256. The token itself is
+/// never written to logs — set `NETPULSE_BRIDGE_TOKEN` to use a known value in
+/// local browser dev mode.
 pub(crate) fn bridge_token() -> String {
     if let Ok(explicit) = std::env::var("NETPULSE_BRIDGE_TOKEN") {
         let trimmed = explicit.trim().to_string();
@@ -332,22 +374,25 @@ pub(crate) fn bridge_token() -> String {
             return trimmed;
         }
     }
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
     use std::sync::atomic::AtomicU64;
     static COUNTER: AtomicU64 = AtomicU64::new(0);
+    // Each RandomState is seeded from the OS CSPRNG inside Rust's stdlib.
+    let mut seed_material = Vec::with_capacity(64);
+    for i in 0u64..4 {
+        let mut h = RandomState::new().build_hasher();
+        h.write_u64(i);
+        seed_material.extend_from_slice(&h.finish().to_le_bytes());
+    }
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let stack_probe = 0u8;
-    let entropy = format!(
-        "netpulse-bridge-token|{}|{}|{:?}|{:?}|{}",
-        nanos,
-        std::process::id(),
-        &stack_probe as *const u8,
-        std::thread::current().id(),
-        COUNTER.fetch_add(1, Ordering::AcqRel)
-    );
-    netpulse_plugin::Sha256Digest::compute(entropy.as_bytes()).to_hex()
+    seed_material.extend_from_slice(&nanos.to_le_bytes());
+    seed_material.extend_from_slice(&std::process::id().to_le_bytes());
+    seed_material.extend_from_slice(&COUNTER.fetch_add(1, Ordering::AcqRel).to_le_bytes());
+    netpulse_plugin::Sha256Digest::compute(&seed_material).to_hex()
 }
 
 /// Start live capture on `iface_id` and spawn the background reconstruction loop
@@ -366,6 +411,10 @@ pub(crate) fn start_capture(state: &AppState, iface_id: u16) -> Result<(), Strin
     let depth = Arc::clone(&state.depth);
     let correlator = Arc::clone(&state.correlator);
     let sockets = state.sockets.clone();
+    let last_non_empty_batch = Arc::clone(&state.last_non_empty_batch);
+    if let Ok(mut g) = last_non_empty_batch.lock() {
+        *g = None;
+    }
     let stop = Arc::new(AtomicBool::new(false));
     let stop_thread = Arc::clone(&stop);
     let app_handle = match state.app_handle.lock() {
@@ -390,6 +439,7 @@ pub(crate) fn start_capture(state: &AppState, iface_id: u16) -> Result<(), Strin
                 stop_thread,
                 done_tx,
                 app_handle,
+                last_non_empty_batch,
             );
         }
         Err(e) => {
@@ -404,6 +454,14 @@ pub(crate) fn start_capture(state: &AppState, iface_id: u16) -> Result<(), Strin
                 done_rx,
                 handle,
             });
+            if let Ok(handle_guard) = state.app_handle.lock() {
+                if let Some(app_handle) = handle_guard.as_ref() {
+                    let _ = app_handle.emit(
+                        "capture-state-changed",
+                        serde_json::json!({ "running": true }),
+                    );
+                }
+            }
             Ok(())
         }
         Ok(Err(e)) => {
@@ -439,8 +497,33 @@ impl AppState {
     ///
     /// Tests and embedded uses keep `default()` (process-lifetime, isolated).
     pub(crate) fn for_desktop() -> Self {
-        let state = Self::default();
+        let mut state = Self::default();
         let seeded_from_pcap = std::env::var_os("NETPULSE_PCAP").is_some();
+
+        // Persist plugin configuration and user preferences across restarts.
+        if let Some(proj_dirs) = directories::ProjectDirs::from("com", "NetPulse", "NetPulse") {
+            let prefs_path = proj_dirs.data_local_dir().join("app_preferences.json");
+            if let Some(prefs) = load_app_preferences(&prefs_path) {
+                if let Ok(mut depth_guard) = state.depth.lock() {
+                    *depth_guard = to_depth(prefs.depth);
+                }
+            }
+            state.preferences_path = Some(prefs_path);
+
+            let plugin_cfg_path = proj_dirs.data_local_dir().join("plugins_config.json");
+            let storage = Box::new(netpulse_plugin::JsonFileConfigStorage::new(
+                plugin_cfg_path.clone(),
+            ));
+            let persisted_registry = seed_registry_with_storage(storage);
+            if let Ok(mut reg_guard) = state.registry.lock() {
+                *reg_guard = persisted_registry;
+            }
+            tracing::info!(
+                event = "shell.plugin_config_persistence_enabled",
+                path = %plugin_cfg_path.display(),
+                "Persistent plugin configuration storage attached"
+            );
+        }
 
         let Some(path) = durable_db_path() else {
             tracing::warn!(
@@ -708,33 +791,34 @@ pub(crate) fn stop_capture(state: &AppState) -> Result<(), String> {
                     if let Some(handle) = handle_guard.as_ref() {
                         if let Ok(store_guard) = state.store.lock() {
                             if let Ok(stats_guard) = state.stats.lock() {
-                                if let Ok(depth_guard) = state.depth.lock() {
-                                    let capture_running =
-                                        state.capture.lock().map(|g| g.is_some()).unwrap_or(false);
-                                    let active_stats = if capture_running {
-                                        *stats_guard
-                                    } else {
-                                        netpulse_capture::CaptureStats::default()
-                                    };
-                                    let corr_guard = state.correlator.lock().ok();
-                                    let mut view = netpulse_engine::pipeline::present_window(
-                                        &store_guard,
-                                        *depth_guard,
-                                        active_stats,
-                                        corr_guard.as_deref(),
-                                        state.sockets.as_ref().map(|s| {
-                                            s.as_ref() as &(dyn SocketTableSource + Send + Sync)
-                                        }),
-                                        None,
-                                        None,
-                                        None,
-                                    );
-                                    view.monitor.telemetry_state =
-                                        netpulse_api::dto::TelemetryStateDto::Standby;
-                                    let _ = handle.emit("monitor-snapshot", &view.monitor);
-                                }
+                                let capture_running =
+                                    state.capture.lock().map(|g| g.is_some()).unwrap_or(false);
+                                let active_stats = if capture_running {
+                                    *stats_guard
+                                } else {
+                                    netpulse_capture::CaptureStats::default()
+                                };
+                                let corr_guard = state.correlator.lock().ok();
+                                let mut monitor = netpulse_engine::pipeline::monitor_window(
+                                    &store_guard,
+                                    active_stats,
+                                    corr_guard.as_deref(),
+                                    state.sockets.as_ref().map(|s| {
+                                        s.as_ref() as &(dyn SocketTableSource + Send + Sync)
+                                    }),
+                                    None,
+                                    None,
+                                    None,
+                                );
+                                monitor.telemetry_state =
+                                    netpulse_api::dto::TelemetryStateDto::Standby;
+                                let _ = handle.emit("monitor-snapshot", &monitor);
                             }
                         }
+                        let _ = handle.emit(
+                            "capture-state-changed",
+                            serde_json::json!({ "running": false }),
+                        );
                     }
                 }
             }
@@ -871,14 +955,15 @@ pub(crate) fn run_export(
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
-    let path = dir.join(format!("netpulse-export-{stamp}.{extension}"));
+    let artifact_id = state.next_export_id.fetch_add(1, Ordering::AcqRel);
+    let path = dir.join(format!("netpulse-export-{stamp}-{artifact_id}.{extension}"));
     std::fs::write(&path, body.as_bytes())
         .map_err(|e| format!("could not write export {}: {e}", path.display()))?;
 
     // Register the artifact before answering: the id the UI receives must resolve to
     // a file this session wrote, which is what makes `OpenExport` safe to expose.
     let artifact = netpulse_api::ExportArtifactDto {
-        id: state.next_export_id.fetch_add(1, Ordering::AcqRel),
+        id: artifact_id,
         path: path.display().to_string(),
         bytes: body.len() as u64,
         format: match format {
@@ -1075,6 +1160,7 @@ pub(crate) struct LiveLoopContext {
     pub(crate) stop: Arc<AtomicBool>,
     pub(crate) shed_controller: ShedController,
     pub(crate) hint_cache: HintMap,
+    pub(crate) hints_dirty: bool,
     pub(crate) last_hint_refresh: Option<std::time::Instant>,
     pub(crate) hint_rx: std::sync::mpsc::Receiver<HintMap>,
     pub(crate) hint_tx: std::sync::mpsc::Sender<HintMap>,
@@ -1098,6 +1184,7 @@ impl LiveLoopContext {
             stop,
             shed_controller: ShedController::new(config.max_frames),
             hint_cache: HintMap::new(),
+            hints_dirty: false,
             last_hint_refresh: None,
             hint_rx,
             hint_tx,
@@ -1110,6 +1197,7 @@ impl LiveLoopContext {
     fn drain_hint_channel(&mut self) {
         while let Ok(new_hints) = self.hint_rx.try_recv() {
             self.hint_cache = new_hints;
+            self.hints_dirty = true;
             self.last_hint_refresh = Some(std::time::Instant::now());
         }
     }
@@ -1154,15 +1242,18 @@ impl LiveLoopContext {
                     "Failed to commit reconstruction to the store"
                 );
             }
-            for (ip, names) in self.hint_cache.iter() {
-                if let Err(e) = s.merge_resolution(*ip, names.clone()) {
-                    tracing::error!(
-                        event = "shell.resolution_commit_failed",
-                        ip = %ip,
-                        error = %e,
-                        "Failed to persist a DNS resolution hint"
-                    );
+            if self.hints_dirty {
+                for (ip, names) in self.hint_cache.iter() {
+                    if let Err(e) = s.merge_resolution(*ip, names.clone()) {
+                        tracing::error!(
+                            event = "shell.resolution_commit_failed",
+                            ip = %ip,
+                            error = %e,
+                            "Failed to persist a DNS resolution hint"
+                        );
+                    }
                 }
+                self.hints_dirty = false;
             }
         }
     }
@@ -1257,29 +1348,16 @@ pub(crate) fn emit_live_snapshot(
             std::time::Instant::now(),
         );
 
-        // `feed-delta` needs the narrative projection, which is the expensive half
-        // (it clones the window's sessions/flows and renders a card each). That is
-        // now built on a bounded cadence instead of on every one-second tick, plus
-        // once more for the final, capture-stopped snapshot so the feed ends on the
-        // truth rather than on whatever the last throttled refresh saw.
+        // `feed-delta` needs the narrative projection, built on a bounded cadence
+        // (plus once when capture stops). Calling `narratives_view` directly avoids
+        // recomputing `monitor_window` twice on the same tick.
         if !capture_running || feed_emit_due() {
             let depth_guard = match depth.lock() {
                 Ok(g) => *g,
                 Err(p) => *p.into_inner(),
             };
-            let view = netpulse_engine::pipeline::present_window(
-                &store_guard,
-                depth_guard,
-                active_stats,
-                corr_guard.as_deref(),
-                sockets
-                    .as_ref()
-                    .map(|s| s.as_ref() as &(dyn SocketTableSource + Send + Sync)),
-                None,
-                None,
-                None,
-            );
-            let _ = handle.emit("feed-delta", &view.narratives);
+            let narratives = netpulse_engine::pipeline::narratives_view(&store_guard, depth_guard);
+            let _ = handle.emit("feed-delta", &narratives);
         }
         let _ = handle.emit("monitor-snapshot", &monitor);
     }
@@ -1321,6 +1399,7 @@ fn live_loop(
     stop: Arc<AtomicBool>,
     done_tx: std::sync::mpsc::Sender<()>,
     app_handle: Option<tauri::AppHandle>,
+    shared_last_batch: Arc<Mutex<Option<std::time::Instant>>>,
 ) {
     let _completion_guard = CompletionGuard(Some(done_tx));
     let config = LiveLoopConfig {
@@ -1342,7 +1421,11 @@ fn live_loop(
             if let Some(f) = batch.last() {
                 latest_mono = latest_mono.max(f.mono_nanos);
             }
-            last_non_empty_batch = Some(std::time::Instant::now());
+            let now = std::time::Instant::now();
+            last_non_empty_batch = Some(now);
+            if let Ok(mut g) = shared_last_batch.lock() {
+                *g = Some(now);
+            }
             ctx.pipeline.ingest_batch(&batch);
         }
 
@@ -1461,7 +1544,19 @@ fn seed_store_from_env() -> (CaptureStore, CaptureStats) {
 /// trust with a fabricated "in-tree-key" signature is precisely the self-declared
 /// trust the verifier exists to prevent.
 fn seed_registry() -> PluginRegistry {
-    let mut reg = PluginRegistry::new(netpulse_api::API_VERSION);
+    seed_registry_with_registry(PluginRegistry::new(netpulse_api::API_VERSION))
+}
+
+fn seed_registry_with_storage(
+    storage: Box<dyn netpulse_plugin::PluginConfigStorage>,
+) -> PluginRegistry {
+    seed_registry_with_registry(PluginRegistry::with_config_storage(
+        netpulse_api::API_VERSION,
+        storage,
+    ))
+}
+
+fn seed_registry_with_registry(mut reg: PluginRegistry) -> PluginRegistry {
     let first_party = |name: &str,
                        ty: PluginType,
                        default_cfg: serde_json::Value,
@@ -1692,10 +1787,16 @@ fn main() {
         app_state.http_stop.clone(),
     );
     if _http_bridge_thread.is_some() {
+        let explicit = std::env::var("NETPULSE_BRIDGE_TOKEN")
+            .map(|v| !v.trim().is_empty())
+            .unwrap_or(false);
+        let token_fp =
+            netpulse_plugin::Sha256Digest::compute(app_state.bridge_token.as_bytes()).to_hex();
         tracing::info!(
             event = "http_bridge.token",
-            token = %app_state.bridge_token,
-            "Browser transport requires this token (X-NetPulse-Token); set NETPULSE_BRIDGE_TOKEN to fix it"
+            source = if explicit { "env" } else { "generated" },
+            fingerprint = %&token_fp[..12],
+            "Browser transport token initialized (value redacted from logs; set NETPULSE_BRIDGE_TOKEN to configure explicitly)"
         );
     }
 

@@ -16,7 +16,7 @@
 use crate::AppState;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -24,7 +24,18 @@ use std::time::Duration;
 pub const DEFAULT_HTTP_BRIDGE_PORT: u16 = 4040;
 pub const MAX_HEADER_BYTES: usize = 8 * 1024; // 8 KB
 pub const MAX_BODY_BYTES: usize = 2 * 1024 * 1024; // 2 MB
+pub const MAX_CONCURRENT_CONNECTIONS: usize = 32;
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(5);
+
+struct ConnectionGuard {
+    active: Arc<AtomicUsize>,
+}
+
+impl Drop for ConnectionGuard {
+    fn drop(&mut self) {
+        self.active.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 /// Structure representing a parsed HTTP request envelope.
 struct ParsedRequest {
@@ -50,12 +61,30 @@ pub fn spawn_http_bridge_with_listener(
     std::thread::Builder::new()
         .name("netpulse-http-bridge".into())
         .spawn(move || {
+            let active_conns = Arc::new(AtomicUsize::new(0));
             while !stop_flag.load(Ordering::Acquire) {
                 match listener.accept() {
-                    Ok((stream, _)) => {
+                    Ok((mut stream, _)) => {
                         let _ = stream.set_nonblocking(false);
+                        let prev = active_conns.fetch_add(1, Ordering::AcqRel);
+                        if prev >= MAX_CONCURRENT_CONNECTIONS {
+                            active_conns.fetch_sub(1, Ordering::AcqRel);
+                            let _ = stream.set_write_timeout(Some(SOCKET_TIMEOUT));
+                            send_error(
+                                &mut stream,
+                                503,
+                                "SERVICE_UNAVAILABLE",
+                                "Too many concurrent bridge connections",
+                                None,
+                            );
+                            continue;
+                        }
+                        let guard = ConnectionGuard {
+                            active: Arc::clone(&active_conns),
+                        };
                         let req_state = Arc::clone(&state);
                         std::thread::spawn(move || {
+                            let _guard = guard;
                             handle_connection(stream, &req_state, bridge_port);
                         });
                     }
@@ -234,6 +263,8 @@ fn read_and_parse_request(
     let mut header_buf = Vec::with_capacity(1024);
     let mut temp_buf = [0u8; 1024];
     let body_start;
+    let parsed_method;
+    let parsed_path;
 
     // Read until headers are complete or MAX_HEADER_BYTES exceeded
     loop {
@@ -266,6 +297,8 @@ fn read_and_parse_request(
                     ));
                 }
                 body_start = Some(amt);
+                parsed_method = req.method.unwrap_or("").to_ascii_uppercase();
+                parsed_path = req.path.unwrap_or("").to_string();
                 break;
             }
             Ok(httparse::Status::Partial) => {}
@@ -276,12 +309,11 @@ fn read_and_parse_request(
     }
 
     let body_start = body_start.unwrap();
+    let method = parsed_method;
+    let path = parsed_path;
     let mut headers = [httparse::EMPTY_HEADER; 32];
     let mut req = httparse::Request::new(&mut headers);
     let _ = req.parse(&header_buf);
-
-    let method = req.method.unwrap_or("").to_ascii_uppercase();
-    let path = req.path.unwrap_or("").to_string();
 
     let mut content_type = None;
     let mut content_length = None;
@@ -433,7 +465,7 @@ fn host_allowed(host: Option<&str>, bridge_port: u16) -> bool {
         }
     }
 
-    matches!(name, "localhost" | "127.0.0.1" | "::1")
+    name.eq_ignore_ascii_case("localhost") || name == "127.0.0.1" || name == "::1"
 }
 
 /// Compare the request's capability token against the shell's own.
@@ -580,7 +612,7 @@ fn read_chunked_body(
             break;
         }
 
-        if body.len() + chunk_size > MAX_BODY_BYTES {
+        if chunk_size > MAX_BODY_BYTES.saturating_sub(body.len()) {
             return Err((
                 413,
                 "PAYLOAD_TOO_LARGE",
@@ -608,9 +640,9 @@ fn read_chunked_body(
 
 fn resolve_allowed_origin(request_origin: Option<&str>) -> Option<&'static str> {
     match request_origin {
-        Some(o) if o.starts_with("http://localhost:") => Some("http://localhost:5173"),
-        Some(o) if o.starts_with("http://127.0.0.1:") => Some("http://127.0.0.1:5173"),
-        _ => Some("http://localhost:5173"),
+        Some("http://localhost:5173") => Some("http://localhost:5173"),
+        Some("http://127.0.0.1:5173") => Some("http://127.0.0.1:5173"),
+        _ => None,
     }
 }
 
@@ -716,6 +748,7 @@ fn send_json_response(
         415 => "415 Unsupported Media Type",
         431 => "431 Request Header Fields Too Large",
         500 => "500 Internal Server Error",
+        503 => "503 Service Unavailable",
         _ => "500 Internal Server Error",
     };
 
@@ -1267,5 +1300,25 @@ mod tests {
 
         stop.store(true, Ordering::Release);
         let _ = handle.join();
+    }
+
+    #[test]
+    fn test_http_bridge_cors_and_host_hardening() {
+        assert_eq!(
+            resolve_allowed_origin(Some("http://localhost:5173")),
+            Some("http://localhost:5173")
+        );
+        assert_eq!(
+            resolve_allowed_origin(Some("http://127.0.0.1:5173")),
+            Some("http://127.0.0.1:5173")
+        );
+        assert_eq!(resolve_allowed_origin(Some("https://evil.example")), None);
+        assert_eq!(resolve_allowed_origin(Some("http://localhost:9999")), None);
+        assert_eq!(resolve_allowed_origin(None), None);
+
+        assert!(host_allowed(Some("LOCALHOST:4040"), 4040));
+        assert!(host_allowed(Some("localhost"), 4040));
+        assert!(!host_allowed(Some("localhost:9999"), 4040));
+        assert!(!host_allowed(Some("evil.example:4040"), 4040));
     }
 }

@@ -489,28 +489,55 @@ fn test_query_export_preview() {
         Query::ExportPreview {
             selection: ExportSelectionDto::Session { id: 1 },
             format: ExportFormatDto::Json,
+            level: None,
         },
     )
     .unwrap();
     assert!(matches!(res, QueryResponse::ExportPreview { .. }));
+
+    let res_full = execute_query(
+        &state,
+        Query::ExportPreview {
+            selection: ExportSelectionDto::Session { id: 1 },
+            format: ExportFormatDto::Json,
+            level: Some(netpulse_api::PayloadLevelDto::FullPayload),
+        },
+    )
+    .unwrap();
+    match res_full {
+        QueryResponse::ExportPreview { preview } => {
+            assert_eq!(preview.level, netpulse_api::PayloadLevelDto::FullPayload);
+            // JSON is structural metadata only and never carries raw payloads.
+            assert!(!preview.contains_payloads);
+        }
+        other => panic!("expected ExportPreview, got {other:?}"),
+    }
 }
 
 #[test]
 fn test_command_set_depth_state_transition() {
-    let state = seeded_state();
+    let mut state = seeded_state();
+    let prefs_path =
+        std::env::temp_dir().join(format!("netpulse_prefs_test_{}.json", std::process::id()));
+    let _ = std::fs::remove_file(&prefs_path);
+    state.preferences_path = Some(prefs_path.clone());
 
     // Verify initial depth is Beginner
     assert_eq!(*state.depth.lock().unwrap(), netpulse_core::Depth::Beginner);
 
     // Transition to Expert
-    execute_command(
+    let res = execute_command(
         &state,
         Command::SetDepth {
             depth: ProjectionDepth::Expert,
         },
     )
     .unwrap();
+    assert_eq!(res, netpulse_api::CommandResultDto::Completed);
     assert_eq!(*state.depth.lock().unwrap(), netpulse_core::Depth::Expert);
+
+    let loaded = crate::load_app_preferences(&prefs_path).expect("preferences persisted");
+    assert_eq!(loaded.depth, ProjectionDepth::Expert);
 
     // Transition to Intermediate
     execute_command(
@@ -524,6 +551,11 @@ fn test_command_set_depth_state_transition() {
         *state.depth.lock().unwrap(),
         netpulse_core::Depth::Intermediate
     );
+    assert_eq!(
+        crate::load_app_preferences(&prefs_path).unwrap().depth,
+        ProjectionDepth::Intermediate
+    );
+    let _ = std::fs::remove_file(&prefs_path);
 }
 
 #[test]
