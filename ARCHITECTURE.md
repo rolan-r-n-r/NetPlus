@@ -12,7 +12,7 @@ NetPulse is designed around five strict architectural invariants:
 2. **Parser Isolation**: Untrusted, potentially malicious bytes from raw network packets are parsed exclusively inside `netpulse-decode`. This crate depends solely on `netpulse-core` and is isolated and fuzzed (`fuzz/`).
 3. **Single Auditable Egress Boundary**: Mandatory network egress is forbidden across the entire backend. Only `netpulse-ai` is permitted to open outbound sockets (when explicit remote LLM integration is enabled by the user).
 4. **Platform Isolation**: All OS-specific APIs (`#[cfg(target_os)]`), such as Windows Npcap, Linux AF_PACKET, or macOS BPF, are encapsulated within `netpulse-platform`. All higher layers remain platform-agnostic.
-5. **Versioned API Contract**: `netpulse-api` (v4 contract) defines the sole backend↔frontend boundary. TypeScript interfaces in `@netpulse/contract` are generated from Rust structs and drift-checked in CI.
+5. **Versioned API Contract**: `netpulse-api` (v6 contract; `MIN_SUPPORTED_API_VERSION = 5`) defines the sole backend↔frontend boundary. TypeScript interfaces in `@netpulse/contract` are generated from Rust structs and drift-checked in CI.
 
 ---
 
@@ -32,7 +32,7 @@ NetPulse divides responsibilities across distinct processes to maintain privileg
 │  │                    Tauri Desktop Shell (`src-tauri`)               │  │
 │  └─────────────────────────────────┬─────────────────────────────────┘  │
 └────────────────────────────────────┼────────────────────────────────────┘
-                                     │ Query / Command (netpulse-api v4)
+                                     │ Query / Command (netpulse-api v6)
 ┌────────────────────────────────────▼────────────────────────────────────┐
 │                        Engine Process (`netpulse-engine`)               │
 │                                                                         │
@@ -95,7 +95,7 @@ Progressive cards          Confidence scoring          protocol explorer        
                                           │
                                           ▼
                                    [netpulse-api]
-                                   v4 DTO Serialization
+                                   v6 DTO Serialization
                                           │
                                           ▼
                                    [@netpulse/contract]
@@ -125,7 +125,7 @@ Progressive cards          Confidence scoring          protocol explorer        
 | [`netpulse-intel`](crates/netpulse-intel) | Intelligence | ✅ Complete | ✅ Complete | ✅ Complete | Rules-based threat detectors (DNS tunneling, port scans) and statistical anomaly engines with calibrated confidence scores. |
 | [`netpulse-ai`](crates/netpulse-ai) | AI Engine | ✅ Complete | ✅ Complete | 🚧 In Progress | Grounded retrieval, citation validator, and `LocalTemplateBackend` complete. Local ONNX LLM backend planned. Holds sole egress capability. |
 | [`netpulse-learn`](crates/netpulse-learn) | Education | ✅ Complete | ✅ Complete | ✅ Complete | Interactive curriculum engine, Website Load Journey synthesizer, Protocol Explorer reference content, persistent local mastery engine, and interactive lesson player UI. |
-| [`netpulse-api`](crates/netpulse-api) | API | ✅ Complete | ✅ Complete | ✅ Complete | Versioned IPC DTO contract (`v4`), Query/Command definitions, stream message schemas, and TypeScript codegen. |
+| [`netpulse-api`](crates/netpulse-api) | API | ✅ Complete | ✅ Complete | ✅ Complete | Versioned IPC DTO contract (`v6`), Query/Command definitions, stream message schemas, and TypeScript codegen. |
 | [`netpulse-plugin`](crates/netpulse-plugin) | Extensibility | ✅ Complete | ✅ Complete | 🚧 In Progress | Plugin seam traits (`Dissector`, `Detector`, `Enrichment`, `ExportPlugin`, `ViewPlugin`), capability model, Ed25519 signature verifier, registry, and config manager complete. WASM host loader planned. |
 | [`netpulse-engine`](crates/netpulse-engine) | Orchestrator | ✅ Complete | ✅ Complete | ✅ Complete | Main engine binary, offline PCAP file pipeline, incremental `LivePipeline` with SQLite durability, restart hydration, and presentation projections. |
 
@@ -138,7 +138,7 @@ The UI is managed as a pnpm workspace under `ui/`:
 - **`@netpulse/contract`** (`ui/packages/contract`): ✅ Complete | Generated TypeScript types matching `netpulse-api` Rust structs.
 - **`@netpulse/design-system`** (`ui/packages/design-system`): 🚧 In Progress | CSS design tokens, typography, dark mode palettes, protocol iconography, and severity styling.
 - **`@netpulse/components`** (`ui/packages/components`): 🚧 In Progress | Reusable, disclosure-aware UI components (cards, headers, filters, detail drawers).
-- **`@netpulse/viz`** (`ui/packages/viz`): 🚧 In Progress | WebGL and Canvas visualization primitives (Sparklines, Donut charts, Flow diagrams, Confidence meters).
+- **`@netpulse/viz`** (`ui/packages/viz`): ✅ Complete | SVG/DOM visualization primitives (Sparklines, Donut charts, Flow diagrams, Confidence meters).
 - **`@netpulse/app`** (`ui/app`): 🚧 In Progress | Main React 18 single-page application hosting screens (`Dashboard`, `Timeline`, `Security`, `Apps`, `Learn`, `Explorer`, `Plugins`).
 
 ---
