@@ -11,7 +11,11 @@ targets = [
 [advisories]
 yanked = "deny"
 unmaintained = "workspace"
-ignore = []
+# RUSTSEC-2024-0429 (glib 0.18.5 VariantStrIter unsoundness, patched >=0.20.0):
+# Linux-only transitive dep of Tauri v2's GTK3/webkit2gtk 2.0 stack; cannot upgrade until Tauri migrates off glib 0.18.
+ignore = [
+    "RUSTSEC-2024-0429",
+]
 
 [licenses]
 confidence-threshold = 0.8
