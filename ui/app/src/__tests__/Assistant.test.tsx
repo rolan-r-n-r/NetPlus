@@ -111,6 +111,10 @@ describe("Assistant Screen & useAssistantController", () => {
     const clearBtn = screen.getByRole("button", { name: /Clear Chat/i });
     fireEvent.click(clearBtn);
 
+    // Must confirm via modal before clearing
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Confirm Clear/i }));
+
     expect(screen.queryByRole("heading", { name: /Summarize my traffic/i })).not.toBeInTheDocument();
     expect(screen.getByText("Ask NetPulse Assistant")).toBeInTheDocument();
   });

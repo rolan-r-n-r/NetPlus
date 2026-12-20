@@ -69,7 +69,8 @@ describe("SessionDiffScreen & useCompareController", () => {
         ttfbDeltaMs: -22.0,
         protocolShift: "HTTP/1.1 (TCP) → HTTP/3 (QUIC)",
         confidence: "High",
-        semanticExplanation: "",
+        semanticExplanation:
+          "Performance improved significantly in Session 2 compared to Session 1. Round-trip latency decreased by 38.4 ms (HTTP/1.1 (TCP) → HTTP/3 (QUIC)).",
         evidence: ["Session #1 TLS Handshake: 12ms", "Session #2 TLS Handshake: 34ms"],
       },
     } as any);
@@ -86,19 +87,29 @@ describe("SessionDiffScreen & useCompareController", () => {
   });
 
   it("swaps baseline and target session inputs when Swap button is clicked and updates directional report", async () => {
-    vi.spyOn(ipcModule, "query").mockResolvedValue({
-      kind: "sessionDiff",
-      diff: {
-        sessionIdA: 1,
-        sessionIdB: 2,
-        rttDeltaMs: -38.4,
-        ttfbDeltaMs: -22.0,
-        protocolShift: "HTTP/1.1 (TCP) → HTTP/3 (QUIC)",
-        confidence: "High",
-        semanticExplanation: "",
-        evidence: [],
-      },
-    } as any);
+    vi.spyOn(ipcModule, "query").mockImplementation(async (q: any) => {
+      if (q.kind === "compareSessions") {
+        const forward = q.session_id_a === 1 && q.session_id_b === 2;
+        return {
+          kind: "sessionDiff",
+          diff: {
+            sessionIdA: q.session_id_a,
+            sessionIdB: q.session_id_b,
+            rttDeltaMs: forward ? -38.4 : 38.4,
+            ttfbDeltaMs: forward ? -22.0 : 22.0,
+            protocolShift: forward
+              ? "HTTP/1.1 (TCP) → HTTP/3 (QUIC)"
+              : "HTTP/3 (QUIC) → HTTP/1.1 (TCP)",
+            confidence: "High",
+            semanticExplanation: forward
+              ? "Performance improved significantly in Session 2 compared to Session 1. Round-trip latency decreased by 38.4 ms (HTTP/1.1 (TCP) → HTTP/3 (QUIC))."
+              : "Performance regressed in Session 1 compared to Session 2. Round-trip latency increased by 38.4 ms (HTTP/3 (QUIC) → HTTP/1.1 (TCP)).",
+            evidence: [],
+          },
+        } as any;
+      }
+      return { kind: "sessions", sessions: [] } as any;
+    });
 
     render(<CompareTestWrapper />);
 
@@ -110,10 +121,24 @@ describe("SessionDiffScreen & useCompareController", () => {
     const swapBtn = screen.getByRole("button", { name: "⇄ Swap Sessions" });
     fireEvent.click(swapBtn);
 
-    // After swap, Baseline = 2, Target = 1, Report should show regression
+    // After swap, Baseline = 2, Target = 1, Report should show regression from backend directional diff
     expect(await screen.findByText("Comparison Report (Session #2 vs #1)")).toBeInTheDocument();
     expect(screen.getByText("+38.4 ms")).toBeInTheDocument();
     expect(screen.getByText("Performance regressed in Session 1 compared to Session 2. Round-trip latency increased by 38.4 ms (HTTP/3 (QUIC) → HTTP/1.1 (TCP)).")).toBeInTheDocument();
+  });
+
+  it("initializes session IDs from #/compare?a=&b= deep-link hash", () => {
+    const prevHash = window.location.hash;
+    window.history.replaceState(null, "", "#/compare?a=11&b=27");
+    try {
+      render(<CompareTestWrapper />);
+      const inputA = screen.getByLabelText("Baseline Session ID (e.g. 1)") as HTMLInputElement;
+      const inputB = screen.getByLabelText("Comparison Session ID (e.g. 2)") as HTMLInputElement;
+      expect(inputA.value).toBe("11");
+      expect(inputB.value).toBe("27");
+    } finally {
+      window.history.replaceState(null, "", prevHash || "#/");
+    }
   });
 
   it("shows validation notice when identical session IDs are submitted", async () => {

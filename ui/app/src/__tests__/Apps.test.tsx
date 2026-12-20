@@ -796,12 +796,70 @@ describe("Apps Screen & useAppsController", () => {
     fireEvent.click(screen.getByTestId("trigger-target-nav"));
 
     expect(screen.getByText("firefox.exe")).toBeInTheDocument();
-    // Verify zero attributionOfFlow calls
+    // Verify zero attributionOfFlow calls; only the single targeted getFlow detail query is allowed.
     const attributionCalls = ipcSpy.mock.calls.filter(
       ([req]) => (req as any)?.kind === "attributionOfFlow"
     );
     expect(attributionCalls).toHaveLength(0);
-    expect(ipcSpy).not.toHaveBeenCalled();
+    const nonGetFlowCalls = ipcSpy.mock.calls.filter(
+      ([req]) => (req as any)?.kind !== "getFlow"
+    );
+    expect(nonGetFlowCalls).toHaveLength(0);
+  });
+
+  it("renders authoritative live FlowDetail from getFlow IPC when available (BE-13)", async () => {
+    vi.spyOn(ipcModule, "query").mockResolvedValueOnce({
+      kind: "flowDetail",
+      flow: {
+        flowId: 777,
+        srcIp: "10.0.0.5",
+        srcPort: 54321,
+        dstIp: "1.1.1.1",
+        dstPort: 443,
+        l4Proto: "TCP",
+        l7Proto: "TLS",
+        state: "ESTABLISHED",
+        bytes: 4096,
+        packets: 12,
+        rttMs: 14.2,
+        retransmits: 2,
+        lossIndicators: 1,
+        firstTsMonoNanos: 1000,
+        firstTsWallNanos: 1700000000000000000,
+        lastTsMonoNanos: 2000,
+        lastTsWallNanos: 1700000001000000000,
+        pid: 4092,
+        processName: "curl.exe",
+        dstHostnames: ["one.one.one.one"],
+      },
+    } as any);
+
+    setMonitor({
+      ...mockBaseSnapshot,
+      processes: [
+        {
+          name: "curl.exe",
+          pid: 4092,
+          flows: 1,
+          flowIds: [777],
+          bytes: 4096,
+          packets: 12,
+        } as any,
+      ],
+    });
+
+    render(<AppsTestWrapper />);
+    fireEvent.click(await screen.findByRole("button", { name: /Expand curl\.exe/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Inspect Flow #777/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("flow-source-socket")).toHaveTextContent("10.0.0.5:54321");
+      expect(screen.getByTestId("flow-destination-socket")).toHaveTextContent("1.1.1.1:443");
+      expect(screen.getByTestId("flow-rtt")).toHaveTextContent("14.2 ms");
+      expect(screen.getByTestId("flow-retransmits")).toHaveTextContent("2");
+      expect(screen.getByTestId("flow-loss-indicators")).toHaveTextContent("1");
+      expect(screen.getByTestId("flow-hostnames")).toHaveTextContent("one.one.one.one");
+    });
   });
 
   it("sanitizes whitespace in aria-controls and row id for processes with spaces in their name", async () => {
@@ -1691,14 +1749,15 @@ describe("Apps Screen & useAppsController", () => {
       };
 
       const details = resolveFlowDetails(100, mockGroup);
-      expect(details.sourceAddress).toBe("192.168.1.10");
-      expect(details.sourcePort).toBeGreaterThan(0);
-      expect(details.destinationAddress).toBe("example.org");
-      expect(details.destinationPort).toBe(443);
-      expect(details.fiveTuple).toContain("192.168.1.10:");
-      expect(details.fiveTuple).toContain("example.org:443 (HTTPS)");
-      expect(details.state).toBe("ESTABLISHED");
-      expect(details.rttEstimate).toBe("28.4 ms");
+      // Without an explicit flow_id match, never fabricate or modulo-assign conduits/ports/RTT.
+      expect(details.hasExactConduit).toBe(false);
+      expect(details.sourceAddress).toBe("Unavailable");
+      expect(details.sourcePort).toBeNull();
+      expect(details.destinationAddress).toBe("Unavailable");
+      expect(details.destinationPort).toBeNull();
+      expect(details.fiveTuple).toBe("Unavailable in snapshot metadata");
+      expect(details.state).toBe("Unavailable");
+      expect(details.rttEstimate).toBe("Unavailable");
     });
 
     it("resolveFlowDetails handles edge cases: string ports, unbracketed IPv6, and casing", () => {
@@ -1725,12 +1784,13 @@ describe("Apps Screen & useAppsController", () => {
       };
 
       const details = resolveFlowDetails(200, mockGroup);
+      expect(details.hasExactConduit).toBe(true);
       expect(details.sourceSocket).toBe("[2001:db8::1]:51234");
       expect(details.sourcePort).toBe(51234);
       expect(details.destinationSocket).toBe("[2001:db8::2]:8443");
       expect(details.destinationPort).toBe(8443);
       expect(details.state).toBe("ESTABLISHED");
-      expect(details.rttEstimate).toBe("2.4 ms");
+      expect(details.rttEstimate).toBe("Unavailable");
     });
   });
 

@@ -1183,6 +1183,10 @@ describe("TimelineInspector Metadata Header", () => {
 
     // formatWallTimeClock explicit string
     expect(formatWallTimeClock({ ...ev14s, ...({ wall_time: "12:00:00" } as any) })).toBe("12:00:00");
+    // Monotonic-only event without wall-clock anchor MUST NOT fabricate a Jan 1, 1970 clock
+    expect(formatWallTimeClock(ev14s, null)).toBe("");
+    // Authoritative BE-06 at_wall_ms renders a wall-clock string
+    expect(formatWallTimeClock({ ...ev14s, ...({ at_wall_ms: 1700000000000 } as any) })).not.toBe("");
   });
 
   it("renders stepper controls with np-timeline-inspector__btn-stepper class and correct accessibility", () => {

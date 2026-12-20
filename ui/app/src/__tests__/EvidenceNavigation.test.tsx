@@ -7,6 +7,7 @@ import type { EvidenceRef } from "@netpulse/contract";
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "#/");
 });
 
 describe("EvidenceNavigationContext", () => {

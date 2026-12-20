@@ -74,7 +74,7 @@ describe("Export Screen & useExportController", () => {
     fireEvent.click(fullPayloadBtn);
 
     expect(await screen.findByText(/NetPulse 0.1.0 · full-payload/i)).toBeInTheDocument();
-    expect(screen.getByText("full payload: packet payloads included")).toBeInTheDocument();
+    expect(screen.getByText("structured format: raw packet payloads are not included")).toBeInTheDocument();
   });
 
   it("reports the written file path from the export command", async () => {
@@ -155,5 +155,40 @@ describe("Export Screen & useExportController", () => {
       await screen.findByText(/no file path was reported/i)
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Open File/i })).not.toBeInTheDocument();
+  });
+
+  it("renders an error alert (not success status) when openArtifact fails after export completes", async () => {
+    vi.spyOn(ipcModule, "query").mockResolvedValue({
+      kind: "exportPreview",
+      preview: {
+        format: "json",
+        level: "metadata_only",
+        flows: 4,
+        sessions: 1,
+        hosts: 1,
+        contains_payloads: false,
+        sanitized: [],
+        provenance: "NetPulse 0.1.0 · metadata-only",
+      },
+    } as any);
+    const artifact = {
+      id: 9,
+      path: "/tmp/netpulse/exports/netpulse-export-9.json",
+      bytes: 512,
+      format: "json" as const,
+      level: "metadata_only" as const,
+    };
+    vi.spyOn(ipcModule, "command").mockImplementation(async (cmd) => {
+      if (cmd.kind === "startExport") return { kind: "artifactWritten", artifact } as any;
+      throw new Error("OS handler unavailable");
+    });
+
+    render(<ExportTestWrapper />);
+    fireEvent.click(await screen.findByRole("button", { name: /Export to File/i }));
+    await screen.findByText(artifact.path);
+
+    fireEvent.click(screen.getByRole("button", { name: /Open File/i }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/OS handler unavailable/i);
   });
 });

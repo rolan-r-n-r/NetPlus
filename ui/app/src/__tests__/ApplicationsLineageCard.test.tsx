@@ -182,7 +182,7 @@ describe("ApplicationsLineageCard & findMatchingLineage", () => {
 
       // Classification, authentic humanBytes(item.bytes), and real item.protocol
       expect(screen.getByText(/Classification: external_wan/)).toBeInTheDocument();
-      expect(screen.getByText(new RegExp(humanBytes(65536)))).toBeInTheDocument();
+      expect(screen.getAllByText(new RegExp(humanBytes(65536))).length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText(/Protocol: DNS/)).toBeInTheDocument();
       expect(screen.getByText(/• Active$/)).toBeInTheDocument();
       expect(
@@ -214,7 +214,7 @@ describe("ApplicationsLineageCard & findMatchingLineage", () => {
 
       // Classification, authentic humanBytes, real protocol
       expect(screen.getByText(/Classification: local_subnet/)).toBeInTheDocument();
-      expect(screen.getByText(/1\.0 MB/)).toBeInTheDocument();
+      expect(screen.getAllByText(/1\.0 MB/).length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText(/Protocol: TCP/)).toBeInTheDocument();
       expect(screen.getByText(/• Active$/)).toBeInTheDocument();
       expect(
@@ -333,6 +333,56 @@ describe("ApplicationsLineageCard & findMatchingLineage", () => {
       fireEvent.keyDown(options[1]!, { key: "Enter" });
       expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
       expect(triggerBtn).toHaveTextContent("External WAN ▾");
+    });
+  });
+
+  describe("ApplicationsLineageCard collision-free ranking & List view", () => {
+    it("caps graph to non-overlapping top endpoints and exposes all nodes in List view", () => {
+      const manyNodes: TopologyNode[] = [
+        {
+          id: "node-192.168.1.8",
+          label: "192.168.1.8",
+          sublabel: "LOCAL",
+          status: "healthy",
+          x: 0,
+          y: 0,
+          role: "source",
+          bytes: 10_000_000,
+        },
+        ...Array.from({ length: 12 }, (_, i) => ({
+          id: `node-dest-${i}`,
+          label: `host-${i}.example.com`,
+          sublabel: i % 2 === 0 ? "CDN_EDGE" : "EXTERNAL_WAN",
+          status: "healthy" as const,
+          x: 0,
+          y: 0,
+          role: "destination" as const,
+          bytes: (12 - i) * 100_000,
+        })),
+      ];
+      const manyEdges: TopologyEdge[] = manyNodes.slice(1).map((d) => ({
+        source: "node-192.168.1.8",
+        target: d.id,
+        bytes: d.bytes,
+        protocol: "TLS",
+      }));
+
+      const { container } = render(
+        <ApplicationsLineageCard nodes={manyNodes} edges={manyEdges} />
+      );
+
+      // Graph shows honest overflow summary rather than piling nodes on top of each other
+      expect(screen.getByText(/Showing top 7 of 13 endpoints by volume/i)).toBeInTheDocument();
+
+      // Verify zero duplicate translate(x,y) coordinates among rendered node buttons
+      const nodeGroups = Array.from(container.querySelectorAll('svg g[role="button"]'));
+      const coords = nodeGroups.map((g) => g.getAttribute("transform"));
+      expect(new Set(coords).size).toBe(coords.length);
+
+      // Switching to List view exposes all 13 endpoints
+      fireEvent.click(screen.getByRole("button", { name: "List" }));
+      expect(screen.getAllByRole("listitem")).toHaveLength(13);
+      expect(screen.getByText("host-11.example.com")).toBeInTheDocument();
     });
   });
 });

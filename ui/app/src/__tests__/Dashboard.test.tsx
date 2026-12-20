@@ -14,6 +14,7 @@ import type { MonitorSnapshot } from "@netpulse/contract";
 afterEach(async () => {
   await i18n.changeLanguage("en");
   cleanup();
+  window.history.replaceState(null, "", "#/");
   vi.restoreAllMocks();
 });
 

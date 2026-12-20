@@ -6,6 +6,7 @@ import i18n from "../i18n";
 
 afterEach(async () => {
   cleanup();
+  window.history.replaceState(null, "", "#/");
   await act(async () => {
     await i18n.changeLanguage("en");
   });
@@ -28,10 +29,9 @@ describe("Navigation Labeling Alignment", () => {
     // Click navigation rail button to switch to applications screen
     fireEvent.click(appsNavButton);
 
-    // Verify the header screen indicator aligns with 'Applications'
-    const screenIndicator = screen.getByRole("status", { name: "Applications" });
-    expect(screenIndicator).toBeInTheDocument();
-    expect(screenIndicator).toHaveTextContent("Applications");
+    // Verify the header breadcrumb current item aligns with 'Applications'
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(breadcrumb).toHaveTextContent("Applications");
   });
 
   it("aligns rail button label and header indicator to 'Aplicaciones' in Spanish", async () => {
@@ -50,9 +50,8 @@ describe("Navigation Labeling Alignment", () => {
     // Click navigation rail button to switch to applications screen
     fireEvent.click(appsNavButton);
 
-    // Verify the header screen indicator aligns with 'Aplicaciones'
-    const screenIndicator = screen.getByRole("status", { name: "Aplicaciones" });
-    expect(screenIndicator).toBeInTheDocument();
-    expect(screenIndicator).toHaveTextContent("Aplicaciones");
+    // Verify the header breadcrumb current item aligns with 'Aplicaciones'
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(breadcrumb).toHaveTextContent("Aplicaciones");
   });
 });

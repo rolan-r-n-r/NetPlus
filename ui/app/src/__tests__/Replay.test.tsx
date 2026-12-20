@@ -105,4 +105,23 @@ describe("Replay Screen & useReplayController", () => {
       expect(screen.getByRole("button", { name: /Play/i })).not.toBeDisabled();
     });
   });
+
+  it("disables Play and Step when replay status is completed", async () => {
+    vi.spyOn(ipcModule, "query").mockResolvedValue({
+      kind: "replayState",
+      state: {
+        total_nanos: 10000000000,
+        position_nanos: 10000000000,
+        frame_index: 99,
+        playing: false,
+        speed_percent: 100,
+        incomplete: false,
+      },
+    } as any);
+
+    render(<ReplayTestWrapper />);
+    expect(await screen.findByText("#99")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Play/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Step/i })).toBeDisabled();
+  });
 });

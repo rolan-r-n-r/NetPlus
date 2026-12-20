@@ -42,9 +42,9 @@ describe("Diagnostics Vertical Slice Verification Checkpoints", () => {
     expect(diagNavButton).toBeInTheDocument();
     fireEvent.click(diagNavButton);
 
-    // Page mounts, title indicator aligns
-    const screenIndicator = screen.getByRole("status", { name: "Diagnostics" });
-    expect(screenIndicator).toBeInTheDocument();
+    // Page mounts, breadcrumb current indicator aligns
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(breadcrumb).toHaveTextContent("Diagnostics");
 
     // Tactile console plate is rendered
     const consolePlate = document.querySelector(".np-diagnostics-console");

@@ -12,6 +12,8 @@ import { enrichHost, makeHostEntityId } from "@netpulse/viz";
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  window.history.replaceState(null, "", "#/");
+  delete (window as { matchMedia?: unknown }).matchMedia;
   vi.restoreAllMocks();
 });
 
@@ -114,6 +116,20 @@ describe("RightRail Context Sidebar", () => {
 
   it("opens and closes mobile overlay drawer via header toggle, explicit close button, and Escape key", () => {
     vi.spyOn(window, "innerWidth", "get").mockReturnValue(800);
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: (q: string) => ({
+        matches: q.includes("max-width"),
+        media: q,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
 
     render(<App />);
 

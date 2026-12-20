@@ -207,7 +207,7 @@ describe("DiagnosticsScreen & useDiagnosticsController", () => {
     ).toBeInTheDocument();
   });
 
-  it("triggers Ping probe when Enter key is pressed in target input", async () => {
+  it("triggers Full Analysis when Enter key is pressed in target input", async () => {
     vi.spyOn(ipcModule, "query").mockResolvedValue({
       kind: "pingResult",
       result: {
@@ -227,7 +227,7 @@ describe("DiagnosticsScreen & useDiagnosticsController", () => {
     fireEvent.change(input, { target: { value: "8.8.8.8" } });
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
 
-    expect(await screen.findByText("Ping Results for 8.8.8.8")).toBeInTheDocument();
+    expect(await screen.findByText(/Deep diagnostic completed/i)).toBeInTheDocument();
   });
 
   it("updates target input when quick target preset is clicked and verifies aria-pressed", () => {
