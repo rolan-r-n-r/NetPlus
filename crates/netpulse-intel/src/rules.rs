@@ -129,46 +129,71 @@ pub fn beaconing(view: &TrafficView) -> Vec<SecurityFinding> {
 pub fn port_scan(view: &TrafficView) -> Vec<SecurityFinding> {
     let mut out = Vec::new();
     for (host, flows) in by_dst_host(view) {
-        // Distinct destination ports touched.
-        let mut ports: Vec<u16> = flows.iter().map(|f| f.key.dst_port).collect();
-        ports.sort_unstable();
-        ports.dedup();
-        if ports.len() < thresh::SCAN_MIN_PORTS {
+        if flows.len() < thresh::SCAN_MIN_PORTS {
             continue;
         }
-        // Those hits must be clustered in a short window to read as a scan.
-        let mut starts: Vec<u64> = flows.iter().map(|f| f.first_ts.mono_nanos).collect();
-        starts.sort_unstable();
-        let span = match (starts.first(), starts.last()) {
-            (Some(first), Some(last)) => last - first,
-            _ => continue,
-        };
-        if span > thresh::SCAN_WINDOW_NANOS {
-            continue;
+        // Sort flows chronologically and slide a 5-second window to find any burst
+        // hitting >= SCAN_MIN_PORTS distinct ports, even if normal traffic happened later.
+        let mut timed: Vec<(u64, &Flow)> =
+            flows.iter().map(|f| (f.first_ts.mono_nanos, *f)).collect();
+        timed.sort_by_key(|(ts, _)| *ts);
+
+        let mut best_window: Option<(usize, usize, usize, u64)> = None;
+        let mut start_idx = 0usize;
+        for end_idx in 0..timed.len() {
+            let end_ts = timed[end_idx].0;
+            while end_ts.saturating_sub(timed[start_idx].0) > thresh::SCAN_WINDOW_NANOS {
+                start_idx += 1;
+            }
+            if end_idx - start_idx + 1 < thresh::SCAN_MIN_PORTS {
+                continue;
+            }
+            let mut ports: Vec<u16> = timed[start_idx..=end_idx]
+                .iter()
+                .map(|(_, f)| f.key.dst_port)
+                .collect();
+            ports.sort_unstable();
+            ports.dedup();
+            if ports.len() >= thresh::SCAN_MIN_PORTS {
+                let span = end_ts.saturating_sub(timed[start_idx].0);
+                let replace = match best_window {
+                    Some((_, _, best_ports, _)) => ports.len() > best_ports,
+                    None => true,
+                };
+                if replace {
+                    best_window = Some((start_idx, end_idx, ports.len(), span));
+                }
+            }
         }
 
+        let Some((w_start, w_end, distinct_ports, span)) = best_window else {
+            continue;
+        };
+        let window_flows = &timed[w_start..=w_end];
+
         // Half-open / never-established attempts corroborate a scan.
-        let failed = flows
+        let failed = window_flows
             .iter()
-            .filter(|f| matches!(f.state, FlowState::SynSeen))
+            .filter(|(_, f)| matches!(f.state, FlowState::SynSeen))
             .count();
-        let breadth = ((ports.len() - thresh::SCAN_MIN_PORTS) as f32 / 20.0).min(1.0);
-        let failure = (failed as f32 / flows.len() as f32).min(1.0);
+        let breadth = ((distinct_ports - thresh::SCAN_MIN_PORTS) as f32 / 20.0).min(1.0);
+        let failure = (failed as f32 / window_flows.len() as f32).min(1.0);
         let confidence = 0.4 + 0.2 * breadth + 0.2 * failure;
 
         let explanation = format!(
-            "{} different ports on {host} were contacted within a few seconds. This can be \
+            "{distinct_ports} different ports on {host} were contacted within a few seconds. This can be \
              service discovery or a network tool you ran, but a fan across many ports is also \
              what a port scan looks like.",
-            ports.len(),
         );
-        let evidence: Vec<EvidenceRef> = flows.iter().map(|f| EvidenceRef::Flow(f.id)).collect();
+        let evidence: Vec<EvidenceRef> = window_flows
+            .iter()
+            .map(|(_, f)| EvidenceRef::Flow(f.id))
+            .collect();
         if let Some(f) =
             SecurityFinding::observe(FindingKind::PortScan, confidence, explanation, evidence)
         {
             out.push(f.with_technical(format!(
-                "{} distinct ports, {failed} half-open, span {:.1}s",
-                ports.len(),
+                "{distinct_ports} distinct ports, {failed} half-open, span {:.1}s",
                 span as f64 / 1e9
             )));
         }
@@ -395,6 +420,37 @@ mod tests {
         assert_eq!(f.len(), 1);
         assert_eq!(f[0].kind, FindingKind::PortScan);
         assert_eq!(f[0].evidence.len(), 8);
+    }
+
+    #[test]
+    fn port_scan_burst_detected_despite_later_normal_traffic() {
+        let host = ip(34);
+        let mut flows: Vec<Flow> = (0..6)
+            .map(|i| {
+                flow_to(
+                    i,
+                    host,
+                    100 + i as u16,
+                    i * 200_000_000,
+                    FlowState::SynSeen,
+                    0,
+                )
+            })
+            .collect();
+        // Normal connection 120 seconds later must not hide the earlier 1s scan burst.
+        flows.push(flow_to(
+            99,
+            host,
+            443,
+            120_000_000_000,
+            FlowState::Closed,
+            500,
+        ));
+        let procs = empty_procs();
+        let f = port_scan(&view(&flows, &[], &procs));
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].kind, FindingKind::PortScan);
+        assert_eq!(f[0].evidence.len(), 6);
     }
 
     #[test]

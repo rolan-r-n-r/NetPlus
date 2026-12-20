@@ -65,30 +65,25 @@ pub fn assess(view: &TrafficView) -> Vec<SecurityFinding> {
     merged
 }
 
-/// The destination host a finding is "about": the dst IP of its first evidence
-/// flow. Findings in this catalog are per-host, so this groups them correctly for
-/// corroboration without threading host context through every detector.
-fn host_of(view: &TrafficView, finding: &SecurityFinding) -> Option<IpAddr> {
-    finding.evidence.iter().find_map(|e| match e {
-        EvidenceRef::Flow(id) => view
-            .flows
-            .iter()
-            .find(|f| f.id == *id)
-            .map(|f| f.key.dst_ip),
-        _ => None,
-    })
-}
-
 /// Merge findings that concern the same host into one coherent, higher-confidence
 /// finding. A single finding for a host passes through unchanged;
 /// two or more of *different* kinds combine.
 fn corroborate(view: &TrafficView, findings: Vec<SecurityFinding>) -> Vec<SecurityFinding> {
-    // Group by host; findings with no resolvable host (e.g. a DNS-volume finding
-    // spanning many hosts) pass through standalone.
+    if findings.is_empty() {
+        return Vec::new();
+    }
+    // O(N) flow_id -> dst_ip index replaces O(N²) linear scans per finding.
+    let flow_host: std::collections::HashMap<u64, IpAddr> =
+        view.flows.iter().map(|f| (f.id, f.key.dst_ip)).collect();
+
     let mut by_host: BTreeMap<IpAddr, Vec<SecurityFinding>> = BTreeMap::new();
     let mut standalone: Vec<SecurityFinding> = Vec::new();
     for f in findings {
-        match host_of(view, &f) {
+        let host = f.evidence.iter().find_map(|e| match e {
+            EvidenceRef::Flow(id) => flow_host.get(id).copied(),
+            _ => None,
+        });
+        match host {
             Some(h) => by_host.entry(h).or_default().push(f),
             None => standalone.push(f),
         }
@@ -102,24 +97,25 @@ fn corroborate(view: &TrafficView, findings: Vec<SecurityFinding>) -> Vec<Securi
             }
             continue;
         }
-        // Distinct kinds only corroborate; duplicate kinds for one host would be a
-        // detector firing twice, which we also fold together.
-        let distinct_kinds: Vec<FindingKind> = {
-            let mut ks: Vec<FindingKind> = group.iter().map(|f| f.kind).collect();
-            ks.dedup();
-            ks
-        };
-        if distinct_kinds.len() < 2 {
-            // Same kind repeated → keep the strongest single card.
-            let best = group
-                .into_iter()
-                .max_by(|a, b| a.confidence.value().total_cmp(&b.confidence.value()));
-            if let Some(best_finding) = best {
-                out.push(best_finding);
+        // Keep only the strongest finding per FindingKind so duplicate firings
+        // of the same detector never inflate noisy-OR confidence.
+        let mut best_by_kind: Vec<SecurityFinding> = Vec::new();
+        for f in group {
+            if let Some(existing) = best_by_kind.iter_mut().find(|e| e.kind == f.kind) {
+                if f.confidence.value() > existing.confidence.value() {
+                    *existing = f;
+                }
+            } else {
+                best_by_kind.push(f);
+            }
+        }
+        if best_by_kind.len() == 1 {
+            if let Some(single) = best_by_kind.into_iter().next() {
+                out.push(single);
             }
             continue;
         }
-        out.push(merge_group(host, group));
+        out.push(merge_group(host, best_by_kind));
     }
     out
 }
