@@ -12,7 +12,7 @@
 //! Causality is often probabilistic; every inferred link carries a
 //! [`netpulse_core::Confidence`] and is never upgraded to certainty.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
 use netpulse_core::{Confidence, Session, Timestamp};
@@ -42,6 +42,9 @@ pub struct CausalLink {
     pub confidence: Confidence,
 }
 
+/// Maximum recent DNS resolutions retained for causal lineage matching.
+const MAX_LINEAGE_RESOLUTIONS: usize = 10_000;
+
 /// Reconstructs sessions from the packet/flow stream by DNS lineage
 ///A minimal-but-honest realization of the causal graph for the
 /// Phase 1 slice: it links connections to the DNS lookups that resolved their
@@ -52,12 +55,14 @@ pub struct SessionReconstructor {
     resolutions: HashMap<IpAddr, Resolution>,
     /// Accumulated causal links.
     links: Vec<CausalLink>,
+    /// O(1) index of flow IDs already linked to a DNS resolution.
+    linked_flows: HashSet<u64>,
     /// Flow ids grouped under each session, keyed by resolved name.
     groups: HashMap<String, Vec<u64>>,
     /// Session start time per name.
     starts: HashMap<String, Timestamp>,
     /// Track groups modified since last dirty snapshot.
-    dirty_groups: std::collections::HashSet<String>,
+    dirty_groups: HashSet<String>,
     /// Stable assigned session IDs by group name.
     assigned_ids: HashMap<String, u64>,
 }
@@ -73,6 +78,23 @@ impl SessionReconstructor {
     pub fn observe(&mut self, pv: &PacketView, flow_id: u64) {
         // Record name→IP resolutions from DNS responses.
         for res in &pv.dns_resolutions {
+            if self.resolutions.len() >= MAX_LINEAGE_RESOLUTIONS
+                && !self.resolutions.contains_key(&res.addr)
+            {
+                let now = pv.ts.mono_nanos;
+                self.resolutions
+                    .retain(|_, r| now.saturating_sub(r.at_mono) <= LINEAGE_WINDOW_NANOS);
+                if self.resolutions.len() >= MAX_LINEAGE_RESOLUTIONS {
+                    if let Some(oldest_ip) = self
+                        .resolutions
+                        .iter()
+                        .min_by_key(|(_, r)| r.at_mono)
+                        .map(|(ip, _)| *ip)
+                    {
+                        self.resolutions.remove(&oldest_ip);
+                    }
+                }
+            }
             self.resolutions.insert(
                 res.addr,
                 Resolution {
@@ -97,6 +119,7 @@ impl SessionReconstructor {
                     flow_id,
                     confidence,
                 });
+                self.linked_flows.insert(flow_id);
                 self.groups.entry(r.name.clone()).or_default().push(flow_id);
                 self.starts.entry(r.name.clone()).or_insert(pv.ts);
                 self.dirty_groups.insert(r.name.clone());
@@ -105,7 +128,7 @@ impl SessionReconstructor {
     }
 
     fn already_linked(&self, flow_id: u64) -> bool {
-        self.links.iter().any(|l| l.flow_id == flow_id)
+        self.linked_flows.contains(&flow_id)
     }
 
     /// The causal links discovered so far.

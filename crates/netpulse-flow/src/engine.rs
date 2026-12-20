@@ -133,6 +133,12 @@ impl FlowEngine {
         self.resolutions.entries()
     }
 
+    /// Only the resolution entries added or modified since the last call,
+    /// keeping live incremental commits O(K_dirty).
+    pub fn snapshot_dirty_resolutions(&mut self) -> Vec<(IpAddr, Vec<HostName>)> {
+        self.resolutions.snapshot_dirty_entries()
+    }
+
     /// Total live flows across all shards.
     pub fn live_flows(&self) -> usize {
         self.shards.iter().map(Shard::len).sum()

@@ -16,7 +16,7 @@
 //! deterministically alongside flow reconstruction and rides the same replay
 //! parity guarantee.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::net::IpAddr;
 
 use netpulse_core::{HostName, NameSource};
@@ -33,6 +33,10 @@ pub const MAX_RESOLUTIONS: usize = 10_000;
 #[derive(Debug, Default)]
 pub struct ResolutionTable {
     by_ip: BTreeMap<IpAddr, Vec<HostName>>,
+    /// Insertion order queue for honest FIFO eviction (never evict 1.1.1.1/8.8.8.8 just because they sort lowest).
+    order: VecDeque<IpAddr>,
+    /// IPs added or updated since the last [`snapshot_dirty_entries`] call.
+    dirty_ips: BTreeSet<IpAddr>,
 }
 
 impl ResolutionTable {
@@ -60,8 +64,11 @@ impl ResolutionTable {
         if name.is_empty() {
             return;
         }
-        if !self.by_ip.contains_key(&ip) && self.by_ip.len() >= MAX_RESOLUTIONS {
-            self.prune();
+        if !self.by_ip.contains_key(&ip) {
+            if self.by_ip.len() >= MAX_RESOLUTIONS {
+                self.prune();
+            }
+            self.order.push_back(ip);
         }
         let names = self.by_ip.entry(ip).or_default();
         if names.iter().any(|h| h.name == name && h.source == source) {
@@ -71,17 +78,41 @@ impl ResolutionTable {
             name: name.to_string(),
             source,
         });
+        self.dirty_ips.insert(ip);
     }
 
-    /// Prune oldest entries to maintain MAX_RESOLUTIONS bound.
+    /// Prune oldest inserted entries (FIFO) to maintain MAX_RESOLUTIONS bound.
     pub fn prune(&mut self) {
         while self.by_ip.len() >= MAX_RESOLUTIONS {
-            if let Some(key) = self.by_ip.keys().next().copied() {
+            if let Some(key) = self.order.pop_front() {
                 self.by_ip.remove(&key);
+                self.dirty_ips.remove(&key);
+            } else if let Some(key) = self.by_ip.keys().next().copied() {
+                self.by_ip.remove(&key);
+                self.dirty_ips.remove(&key);
             } else {
                 break;
             }
         }
+    }
+
+    /// Drain and return only IPs whose observed hostnames changed since the last call,
+    /// in deterministic ascending IP order. Keeps incremental live commits O(K_dirty).
+    pub fn snapshot_dirty_entries(&mut self) -> Vec<(IpAddr, Vec<HostName>)> {
+        let dirty: Vec<IpAddr> = std::mem::take(&mut self.dirty_ips).into_iter().collect();
+        let mut out = Vec::with_capacity(dirty.len());
+        for ip in dirty {
+            if let Some(names) = self.by_ip.get(&ip) {
+                let mut sorted = names.clone();
+                sorted.sort_by(|a, b| {
+                    source_rank(a.source)
+                        .cmp(&source_rank(b.source))
+                        .then_with(|| a.name.cmp(&b.name))
+                });
+                out.push((ip, sorted));
+            }
+        }
+        out
     }
 
     /// The full table as `(ip, names)` pairs, IPs ascending and names within each
@@ -231,5 +262,38 @@ mod tests {
         // IPs ascending.
         assert_eq!(t1.entries()[0].0, a);
         assert_eq!(t1.entries()[1].0, b);
+    }
+
+    #[test]
+    fn dirty_entries_drain_once_and_prune_is_fifo() {
+        let first = ip(200, 1, 1, 1);
+        let low = ip(1, 1, 1, 1);
+        let mut t = ResolutionTable::new();
+        t.observe(&dns_response("old.example", first));
+        t.observe(&dns_response("low.example", low));
+
+        let dirty = t.snapshot_dirty_entries();
+        assert_eq!(dirty.len(), 2);
+        assert!(t.snapshot_dirty_entries().is_empty());
+
+        // Fill to capacity + 1 total entries so exactly the earliest inserted (`first`)
+        // is evicted, NOT the newer numerically lowest IP (`low` = 1.1.1.1).
+        for i in 0..(MAX_RESOLUTIONS - 1) {
+            let addr = IpAddr::V4(Ipv4Addr::new(
+                10,
+                ((i >> 8) & 0xff) as u8,
+                (i & 0xff) as u8,
+                1,
+            ));
+            t.observe(&dns_response("fill.example", addr));
+        }
+        assert!(
+            t.names_for(&first).is_empty(),
+            "oldest inserted IP should be evicted first"
+        );
+        assert!(
+            !t.names_for(&low).is_empty(),
+            "newer low IP (1.1.1.1) should remain"
+        );
     }
 }

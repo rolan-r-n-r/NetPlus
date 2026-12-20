@@ -7,7 +7,12 @@
 //! interval math uses the monotonic clock so wall-clock steps can't distort RTT
 //!
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
+
+/// Maximum TCP sequence numbers tracked per direction per flow.
+/// Bounds memory on long-running high-throughput streams while retaining a
+/// sliding window large enough to detect retransmissions across typical BDP.
+const MAX_TRACKED_SEQS_PER_DIR: usize = 4_096;
 
 use netpulse_core::net::{FiveTuple, L7Proto};
 use netpulse_core::FlowMetrics;
@@ -33,7 +38,9 @@ pub struct MetricsAccumulator {
     /// Highest sequence number seen per direction, to infer retransmits: a
     /// segment whose seq we've already passed is a likely retransmission.
     seen_seqs_up: HashSet<u32>,
+    seen_seqs_up_order: VecDeque<u32>,
     seen_seqs_down: HashSet<u32>,
+    seen_seqs_down_order: VecDeque<u32>,
     /// The most-specific L7 protocol observed (never downgraded once known).
     l7: L7Proto,
     /// A representative directional tuple for display (initiator → responder).
@@ -53,7 +60,9 @@ impl MetricsAccumulator {
             rtt_nanos: None,
             retransmits: 0,
             seen_seqs_up: HashSet::new(),
+            seen_seqs_up_order: VecDeque::new(),
             seen_seqs_down: HashSet::new(),
+            seen_seqs_down_order: VecDeque::new(),
             l7: L7Proto::Unknown,
             // Placeholder; overwritten by the first observed packet.
             sample_tuple: dummy_tuple(),
@@ -95,15 +104,22 @@ impl MetricsAccumulator {
         if let Some(tcp) = pv.tcp {
             let consumes_seq = tcp.payload_len > 0 || tcp.syn || tcp.fin;
             if consumes_seq {
-                let set = if from_lo {
-                    &mut self.seen_seqs_up
+                let (set, order) = if from_lo {
+                    (&mut self.seen_seqs_up, &mut self.seen_seqs_up_order)
                 } else {
-                    &mut self.seen_seqs_down
+                    (&mut self.seen_seqs_down, &mut self.seen_seqs_down_order)
                 };
                 if !set.insert(tcp.seq) {
                     // This sequence number was already observed in this
                     // direction: a retransmission.
-                    self.retransmits += 1;
+                    self.retransmits = self.retransmits.saturating_add(1);
+                } else {
+                    order.push_back(tcp.seq);
+                    while order.len() > MAX_TRACKED_SEQS_PER_DIR {
+                        if let Some(old_seq) = order.pop_front() {
+                            set.remove(&old_seq);
+                        }
+                    }
                 }
             }
         }
@@ -224,5 +240,16 @@ mod tests {
         m.observe(&pv(0, true, 9, 0, false), true);
         m.observe(&pv(1, true, 9, 0, false), true); // duplicate pure ACK, seq 9
         assert_eq!(m.snapshot().retransmits, 0);
+    }
+
+    #[test]
+    fn seen_seq_sets_stay_bounded_on_long_flows() {
+        let key = CanonicalKey::from_tuple(&pv(0, true, 0, 0, true).tuple);
+        let mut m = MetricsAccumulator::new(key);
+        for i in 0..(MAX_TRACKED_SEQS_PER_DIR as u32 + 500) {
+            m.observe(&pv(i as u64, true, i.wrapping_mul(100), 100, false), true);
+        }
+        assert!(m.seen_seqs_up.len() <= MAX_TRACKED_SEQS_PER_DIR);
+        assert_eq!(m.seen_seqs_up.len(), m.seen_seqs_up_order.len());
     }
 }

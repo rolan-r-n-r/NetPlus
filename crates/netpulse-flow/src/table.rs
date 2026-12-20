@@ -203,6 +203,11 @@ impl Shard {
                 let events = std::mem::take(&mut f.events);
                 out.push((f.finalize(), events));
             }
+            // Bound `epochs` memory: drop epoch entry once no live flow remains for this key.
+            let has_live_epoch = self.flows.keys().any(|(ck, _)| *ck == k.0);
+            if !has_live_epoch {
+                self.epochs.remove(&k.0);
+            }
         }
         out
     }
