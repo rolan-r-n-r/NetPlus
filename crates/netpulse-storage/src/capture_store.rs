@@ -329,10 +329,14 @@ impl<R: CaptureRepository> CaptureStore<R> {
             events.truncate(self.config.max_events_per_flow);
         }
         if !events.is_empty() {
-            self.events_by_flow
-                .entry(flow.id)
-                .or_default()
-                .extend(events.clone());
+            let entry = self.events_by_flow.entry(flow.id).or_default();
+            entry.extend(events.iter().cloned());
+            // Bound total accumulated events per flow across repeated incremental ticks.
+            if self.config.max_events_per_flow > 0 && entry.len() > self.config.max_events_per_flow
+            {
+                let excess = entry.len() - self.config.max_events_per_flow;
+                entry.drain(0..excess);
+            }
         }
         self.latest_mono_cache = self
             .latest_mono_cache
@@ -614,11 +618,18 @@ impl<R: CaptureRepository> CaptureStore<R> {
             events.truncate(self.config.max_events_per_flow);
         }
         if !events.is_empty() {
-            self.events_by_flow
-                .entry(flow.id)
-                .or_default()
-                .extend(events.clone());
+            let entry = self.events_by_flow.entry(flow.id).or_default();
+            entry.extend(events.iter().cloned());
+            if self.config.max_events_per_flow > 0 && entry.len() > self.config.max_events_per_flow
+            {
+                let excess = entry.len() - self.config.max_events_per_flow;
+                entry.drain(0..excess);
+            }
         }
+        self.latest_mono_cache = self
+            .latest_mono_cache
+            .max(flow.last_ts.mono_nanos)
+            .max(flow.first_ts.mono_nanos);
         self.flows.insert(flow.id, flow.clone());
         let _ = self.repository.insert_flow(flow, events).await;
         self.auto_evict_if_needed();

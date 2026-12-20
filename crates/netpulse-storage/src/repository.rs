@@ -139,15 +139,42 @@ pub fn decode_flow_state(val: i64) -> Result<FlowState> {
     }
 }
 
+/// Encode FindingCategory as a stable integer (0 stays Suspicious for existing rows).
+pub fn encode_finding_category(cat: netpulse_core::FindingCategory) -> i64 {
+    match cat {
+        netpulse_core::FindingCategory::Suspicious => 0,
+        netpulse_core::FindingCategory::Anomaly => 1,
+        netpulse_core::FindingCategory::Informational => 2,
+        _ => 0,
+    }
+}
+
+/// Decode FindingCategory from a stored integer.
+pub fn decode_finding_category(val: i64) -> netpulse_core::FindingCategory {
+    match val {
+        1 => netpulse_core::FindingCategory::Anomaly,
+        2 => netpulse_core::FindingCategory::Informational,
+        _ => netpulse_core::FindingCategory::Suspicious,
+    }
+}
+
 /// Convert a database `FlowRow` into a domain `Flow` structure.
 pub fn row_to_flow(r: FlowRow) -> Result<Flow> {
     let id = i64_to_u64(r.flow_id, "FlowRow.flow_id")?;
     let key: FiveTuple =
         serde_json::from_slice(&r.canonical_key).map_err(StorageError::Deserialization)?;
     let first_mono = i64_to_u64(r.first_ts_mono, "FlowRow.first_ts_mono")?;
+    let first_wall = match r.first_ts_wall {
+        Some(w) => i64_to_u64(w, "FlowRow.first_ts_wall")?,
+        None => first_mono,
+    };
     let last_wall = i64_to_u64(r.last_ts_wall, "FlowRow.last_ts_wall")?;
-    let first_ts = Timestamp::new(first_mono, first_mono);
-    let last_ts = Timestamp::new(last_wall, last_wall);
+    let last_mono = match r.last_ts_mono {
+        Some(m) => i64_to_u64(m, "FlowRow.last_ts_mono")?,
+        None => last_wall,
+    };
+    let first_ts = Timestamp::new(first_mono, first_wall);
+    let last_ts = Timestamp::new(last_mono, last_wall);
     let l4 = decode_l4_proto(r.l4_proto)?;
     let l7 = decode_l7_proto(r.l7_proto)?;
     let state = decode_flow_state(r.state)?;
@@ -160,6 +187,7 @@ pub fn row_to_flow(r: FlowRow) -> Result<Flow> {
         None
     };
     let retransmits = u32::try_from(r.retransmits.max(0)).unwrap_or(0);
+    let loss_indicators = u32::try_from(r.loss_indicators.max(0)).unwrap_or(0);
 
     Ok(Flow {
         id,
@@ -173,7 +201,7 @@ pub fn row_to_flow(r: FlowRow) -> Result<Flow> {
             packets,
             rtt_estimate_nanos,
             retransmits,
-            loss_indicators: 0,
+            loss_indicators,
         },
         state,
     })
@@ -683,10 +711,13 @@ impl CaptureRepository for SqliteCaptureRepository {
 
         let flow_id_i64 = u64_to_i64(flow.id, "flow.id")?;
         let first_ts_i64 = u64_to_i64(flow.first_ts.mono_nanos, "flow.first_ts.mono_nanos")?;
+        let first_ts_wall_i64 = u64_to_i64(flow.first_ts.wall_nanos, "flow.first_ts.wall_nanos")?;
+        let last_ts_mono_i64 = u64_to_i64(flow.last_ts.mono_nanos, "flow.last_ts.mono_nanos")?;
         let last_ts_i64 = u64_to_i64(flow.last_ts.wall_nanos, "flow.last_ts.wall_nanos")?;
         let bytes_i64 = u64_to_i64(flow.stats.bytes, "flow.stats.bytes")?;
         let packets_i64 = u64_to_i64(flow.stats.packets, "flow.stats.packets")?;
         let retransmits_i64 = i64::from(flow.stats.retransmits);
+        let loss_indicators_i64 = i64::from(flow.stats.loss_indicators);
         let l4_i64 = encode_l4_proto(flow.l4);
         let l7_i64 = encode_l7_proto(flow.l7);
         let state_i64 = encode_flow_state(flow.state);
@@ -697,12 +728,15 @@ impl CaptureRepository for SqliteCaptureRepository {
             r#"
             INSERT INTO flows (
                 flow_id, canonical_key, epoch, l4_proto, l7_proto,
-                first_ts_mono, last_ts_wall, bytes_up, bytes_down,
-                pkts_up, pkts_down, rtt_us, retransmits, state
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+                first_ts_mono, first_ts_wall, last_ts_mono, last_ts_wall,
+                bytes_up, bytes_down, pkts_up, pkts_down,
+                rtt_us, retransmits, loss_indicators, state
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
             ON CONFLICT(flow_id) DO UPDATE SET
                 l4_proto=excluded.l4_proto,
                 l7_proto=excluded.l7_proto,
+                first_ts_wall=excluded.first_ts_wall,
+                last_ts_mono=excluded.last_ts_mono,
                 last_ts_wall=excluded.last_ts_wall,
                 bytes_up=excluded.bytes_up,
                 bytes_down=excluded.bytes_down,
@@ -710,6 +744,7 @@ impl CaptureRepository for SqliteCaptureRepository {
                 pkts_down=excluded.pkts_down,
                 rtt_us=excluded.rtt_us,
                 retransmits=excluded.retransmits,
+                loss_indicators=excluded.loss_indicators,
                 state=excluded.state
             "#,
         )
@@ -719,6 +754,8 @@ impl CaptureRepository for SqliteCaptureRepository {
         .bind(l4_i64)
         .bind(l7_i64)
         .bind(first_ts_i64)
+        .bind(first_ts_wall_i64)
+        .bind(last_ts_mono_i64)
         .bind(last_ts_i64)
         .bind(bytes_i64)
         .bind(0i64)
@@ -726,6 +763,7 @@ impl CaptureRepository for SqliteCaptureRepository {
         .bind(0i64)
         .bind(rtt_i64)
         .bind(retransmits_i64)
+        .bind(loss_indicators_i64)
         .bind(state_i64)
         .execute(&mut *tx)
         .await?;
@@ -827,9 +865,10 @@ impl CaptureRepository for SqliteCaptureRepository {
 
     async fn set_resolution(&self, ip: IpAddr, names: Vec<HostName>) -> Result<()> {
         let ip_str = ip.to_string();
+        let mut tx = self.pool.begin().await?;
         sqlx::query("DELETE FROM host_resolutions WHERE ip = ?1")
             .bind(&ip_str)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
 
         for n in names {
@@ -840,14 +879,19 @@ impl CaptureRepository for SqliteCaptureRepository {
             .bind(&ip_str)
             .bind(&n.name)
             .bind(&source_str)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
         }
+        tx.commit().await?;
         Ok(())
     }
 
     async fn merge_resolution(&self, ip: IpAddr, names: Vec<HostName>) -> Result<()> {
+        if names.is_empty() {
+            return Ok(());
+        }
         let ip_str = ip.to_string();
+        let mut tx = self.pool.begin().await?;
         for n in names {
             let source_str = format!("{:?}", n.source);
             sqlx::query(
@@ -856,28 +900,37 @@ impl CaptureRepository for SqliteCaptureRepository {
             .bind(&ip_str)
             .bind(&n.name)
             .bind(&source_str)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
         }
+        tx.commit().await?;
         Ok(())
     }
 
     async fn insert_finding(&self, finding: Finding) -> Result<()> {
         let finding_id_i64 = u64_to_i64(finding.id, "finding.id")?;
+        let cat_i64 = encode_finding_category(finding.category);
+        let session_id_i64 = finding.evidence_refs.iter().find_map(|r| match r {
+            EvidenceRef::Session(sid) => u64_to_i64(*sid, "finding.session_id").ok(),
+            _ => None,
+        });
         let refs_json =
             serde_json::to_string(&finding.evidence_refs).map_err(StorageError::Serialization)?;
         sqlx::query(
             r#"
-            INSERT INTO findings (finding_id, category, confidence, evidence_refs, evidence_expired)
-            VALUES (?1, ?2, ?3, ?4, ?5)
+            INSERT INTO findings (finding_id, category, confidence, session_id, evidence_refs, evidence_expired)
+            VALUES (?1, ?2, ?3, (SELECT session_id FROM sessions WHERE session_id = ?4), ?5, ?6)
             ON CONFLICT(finding_id) DO UPDATE SET
+                category=excluded.category,
                 confidence=excluded.confidence,
+                session_id=excluded.session_id,
                 evidence_refs=excluded.evidence_refs
             "#,
         )
         .bind(finding_id_i64)
-        .bind(0i64)
+        .bind(cat_i64)
         .bind(finding.confidence.value() as f64)
+        .bind(session_id_i64)
         .bind(refs_json)
         .bind(0i64)
         .execute(&self.pool)
@@ -950,7 +1003,7 @@ impl CaptureRepository for SqliteCaptureRepository {
                 Ok(Some(StoredFinding {
                     finding: Finding {
                         id: finding_id,
-                        category: netpulse_core::FindingCategory::Suspicious,
+                        category: decode_finding_category(r.category),
                         confidence: netpulse_core::Confidence::new(r.confidence as f32),
                         evidence_refs: refs,
                     },
@@ -1241,7 +1294,7 @@ impl CaptureRepository for SqliteCaptureRepository {
             findings.push(StoredFinding {
                 finding: Finding {
                     id: finding_id,
-                    category: netpulse_core::FindingCategory::Suspicious,
+                    category: decode_finding_category(r.category),
                     confidence: netpulse_core::Confidence::new(r.confidence as f32),
                     evidence_refs: refs,
                 },

@@ -108,6 +108,27 @@ async fn test_sqlite_repository_data_roundtrip() {
         .expect("finding query")
         .expect("found finding");
     assert_eq!(queried_finding.finding.id, 303);
+    assert_eq!(
+        queried_finding.finding.category,
+        FindingCategory::Suspicious
+    );
+
+    // Parity regression: Anomaly & Informational categories must survive SQLite round-trip.
+    for (id, cat) in [
+        (304, FindingCategory::Anomaly),
+        (305, FindingCategory::Informational),
+    ] {
+        repo.insert_finding(Finding {
+            id,
+            category: cat,
+            confidence: Confidence::new(0.6),
+            evidence_refs: vec![],
+        })
+        .await
+        .expect("insert_finding parity");
+        let back = repo.finding(id).await.expect("finding").expect("exists");
+        assert_eq!(back.finding.category, cat);
+    }
 
     let names_back = repo.names_for(&ip).await.expect("names_for");
     assert_eq!(names_back.len(), 1);
