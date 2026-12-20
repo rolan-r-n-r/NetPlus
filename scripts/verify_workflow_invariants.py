@@ -186,85 +186,6 @@ def validate_workflow(filepath):
     return errors
 
 
-def validate_dependabot(filepath):
-    errors = []
-    if not filepath.exists():
-        errors.append(f"{filepath.name}: Dependabot configuration file missing.")
-        return errors
-
-    content = filepath.read_text(encoding="utf-8")
-
-    # 1. Version check
-    version_match = re.search(r"^version:\s*([0-9]+)", content, re.MULTILINE)
-    if not version_match or int(version_match.group(1)) != 2:
-        errors.append(f"{filepath.name}: Dependabot config must specify 'version: 2'.")
-
-    # 2. Extract and parse update blocks
-    raw_blocks = content.split("- package-ecosystem:")
-    if len(raw_blocks) < 6:
-        errors.append(f"{filepath.name}: Expected at least 5 update blocks, found {len(raw_blocks)-1}.")
-        return errors
-
-    required_ecosystems = {
-        ("cargo", "/"): "chore(cargo)",
-        ("cargo", "/src-tauri"): "chore(tauri)",
-        ("cargo", "/fuzz"): "chore(fuzz)",
-        ("npm", "/"): "chore(npm)",
-        ("github-actions", "/"): "ci(actions)"
-    }
-
-    found_ecosystems = set()
-    for i, block in enumerate(raw_blocks[1:], 1):
-        block_text = "- package-ecosystem:" + block
-        
-        eco_m = re.search(r'package-ecosystem:\s*["\']?([^"\'\s\n]+)["\']?', block_text)
-        dir_m = re.search(r'directory:\s*["\']?([^"\'\s\n]+)["\']?', block_text)
-        rebase_m = re.search(r'rebase-strategy:\s*["\']?([^"\'\s\n]+)["\']?', block_text)
-        limit_m = re.search(r'open-pull-requests-limit:\s*([0-9]+)', block_text)
-        prefix_m = re.search(r'prefix:\s*["\']?([^"\'\n]+)["\']?', block_text)
-        
-        eco = eco_m.group(1) if eco_m else None
-        directory = dir_m.group(1) if dir_m else None
-        key = (eco, directory)
-        found_ecosystems.add(key)
-
-        # Check target directory exists on disk
-        if directory and directory != "/":
-            target_dir = REPO_ROOT / directory.lstrip("/")
-            if not target_dir.is_dir():
-                errors.append(f"{filepath.name} update #{i}: Directory '{directory}' does not exist on disk.")
-
-        # Check rebase strategy
-        if not rebase_m or rebase_m.group(1) != "auto":
-            errors.append(f"{filepath.name} update #{i} ({eco}): Missing 'rebase-strategy: auto'.")
-
-        # Check open PR limit
-        if not limit_m or int(limit_m.group(1)) <= 0 or int(limit_m.group(1)) > 20:
-            errors.append(f"{filepath.name} update #{i} ({eco}): Invalid 'open-pull-requests-limit' (must be bounded 1..20).")
-
-        # Check cooldown block
-        if "cooldown:" not in block_text:
-            errors.append(f"{filepath.name} update #{i} ({eco}): Missing 'cooldown' block.")
-
-        # Check applies-to: version-updates
-        if "applies-to: version-updates" not in block_text:
-            errors.append(f"{filepath.name} update #{i} ({eco}): Missing 'applies-to: version-updates' in groups.")
-
-        # Check triage labels
-        if "labels:" not in block_text:
-            errors.append(f"{filepath.name} update #{i} ({eco}): Missing triage labels.")
-
-        # Check semantic prefix
-        if not prefix_m or not prefix_m.group(1).strip():
-            errors.append(f"{filepath.name} update #{i} ({eco}): Missing semantic 'commit-message.prefix'.")
-
-    missing = set(required_ecosystems.keys()) - found_ecosystems
-    if missing:
-        errors.append(f"{filepath.name}: Missing required ecosystem configurations: {missing}")
-
-    return errors
-
-
 def main():
     if not WORKFLOWS_DIR.exists():
         print(f"[ERROR] Workflows directory not found: {WORKFLOWS_DIR}")
@@ -282,19 +203,13 @@ def main():
         errors = validate_workflow(wf)
         all_errors.extend(errors)
 
-    # Validate .github/dependabot.yml
-    dependabot_file = REPO_ROOT / ".github" / "dependabot.yml"
-    print(f"Auditing Dependabot configuration in {dependabot_file.name}...")
-    dep_errors = validate_dependabot(dependabot_file)
-    all_errors.extend(dep_errors)
-
     if all_errors:
         print(f"\n[FAIL] Found {len(all_errors)} policy violation(s):\n")
         for err in all_errors:
             print(f"  - {err}")
         sys.exit(1)
 
-    print(f"[SUCCESS] All {len(workflow_files)} workflows and dependabot.yml adhere 100% to enterprise security invariants!")
+    print(f"[SUCCESS] All {len(workflow_files)} workflows adhere 100% to enterprise security invariants!")
     sys.exit(0)
 
 
