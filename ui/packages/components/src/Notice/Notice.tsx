@@ -2,19 +2,31 @@ import { forwardRef, memo } from "react";
 import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "../utils/cn";
 
-export type NoticeLevel = "error" | "success" | "warning";
+export type NoticeLevel = "error" | "success" | "warning" | "info";
 
 export interface NoticeProps extends HTMLAttributes<HTMLDivElement> {
   message?: ReactNode;
   children?: ReactNode;
   level?: NoticeLevel;
   icon?: ReactNode;
+  action?: ReactNode;
+  dismissLabel?: string;
   onDismiss?: () => void;
 }
 
 export const Notice = memo(
   forwardRef<HTMLDivElement, NoticeProps>(function Notice(
-    { message, children, level = "error", icon, onDismiss, className, ...props },
+    {
+      message,
+      children,
+      level = "error",
+      icon,
+      action,
+      dismissLabel = "Dismiss notice",
+      onDismiss,
+      className,
+      ...props
+    },
     ref
   ) {
     const content = message ?? children;
@@ -38,12 +50,13 @@ export const Notice = memo(
           </span>
         )}
         <div className="np-notice__content">{content}</div>
+        {action && <div className="np-notice__action">{action}</div>}
         {onDismiss && (
           <button
             type="button"
             className="np-notice__dismiss"
             onClick={onDismiss}
-            aria-label="Dismiss notice"
+            aria-label={dismissLabel}
           >
             <span aria-hidden="true">×</span>
           </button>

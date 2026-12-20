@@ -9,10 +9,23 @@ export type BadgeVariant =
   | "posture"
   | "kind"
   | "trust"
-  | "level";
+  | "level"
+  | "tone";
+
+export type BadgeTone =
+  | "neutral"
+  | "accent"
+  | "good"
+  | "notable"
+  | "finding"
+  | "info"
+  | "confidence-low"
+  | "confidence-mid"
+  | "confidence-high";
 
 export interface BadgeProps extends ComponentPropsWithoutRef<"span"> {
-  variant: BadgeVariant;
+  variant?: BadgeVariant;
+  tone?: BadgeTone;
   children?: ReactNode;
   className?: string;
 }
@@ -25,18 +38,23 @@ const badgeClasses: Record<BadgeVariant, string> = {
   kind: "np-finding__kind",
   trust: "np-plugin__trust",
   level: "np-recording__level",
+  tone: "np-badge-v2",
 };
 
 export const Badge = memo(
   forwardRef<HTMLSpanElement, BadgeProps>(function Badge(
-    { variant, children, className, ...props },
+    { variant = "tone", tone, children, className, ...props },
     ref
   ) {
     return (
       <span
         {...props}
         ref={ref}
-        className={cn(badgeClasses[variant], className)}
+        className={cn(
+          badgeClasses[variant],
+          tone && `np-badge-v2 np-badge-v2--${tone}`,
+          className
+        )}
       >
         {children}
       </span>
