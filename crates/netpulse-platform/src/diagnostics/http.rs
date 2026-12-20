@@ -125,6 +125,9 @@ fn get_tls_client_config() -> std::result::Result<Arc<ClientConfig>, String> {
         .get_or_init(|| {
             let mut root_store = RootCertStore::empty();
             root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+            // `ring` stays the active TLS provider to avoid requiring a C/NASM toolchain
+            // (aws-lc-rs) for cross-platform builds; revisit when evaluating post-quantum TLS.
+            #[allow(deprecated)]
             let provider = rustls::crypto::ring::default_provider();
             let config = ClientConfig::builder_with_provider(Arc::new(provider))
                 .with_safe_default_protocol_versions()

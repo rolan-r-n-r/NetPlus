@@ -599,8 +599,7 @@ impl DiagnosticProbe for TracerouteProbe {
             }
 
             match res {
-                platform::HopProbeResult::ReachedTarget { ip, rtt_ms }
-                | platform::HopProbeResult::IntermediateHop { ip, rtt_ms } => {
+                platform::HopProbeResult::ReachedTarget { ip, rtt_ms } => {
                     let hostname = dns_cache
                         .entry(ip)
                         .or_insert_with(|| reverse_resolve_with_timeout_and_cancel(ip, &cancel))
@@ -611,6 +610,19 @@ impl DiagnosticProbe for TracerouteProbe {
                         hostname,
                         rtt_ms: (rtt_ms.max(0.01) * 100.0).round() / 100.0,
                         status: "Reached".to_string(),
+                    });
+                }
+                platform::HopProbeResult::IntermediateHop { ip, rtt_ms } => {
+                    let hostname = dns_cache
+                        .entry(ip)
+                        .or_insert_with(|| reverse_resolve_with_timeout_and_cancel(ip, &cancel))
+                        .clone();
+                    hops.push(TracerouteHop {
+                        ttl,
+                        ip: ip.to_string(),
+                        hostname,
+                        rtt_ms: (rtt_ms.max(0.01) * 100.0).round() / 100.0,
+                        status: "Forwarded".to_string(),
                     });
                 }
                 platform::HopProbeResult::Timeout => {

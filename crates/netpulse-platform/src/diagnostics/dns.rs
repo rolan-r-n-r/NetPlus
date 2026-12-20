@@ -34,16 +34,14 @@ impl DiagnosticProbe for DnsProbe {
             });
         }
 
-        // Clean domain target (strip protocol schemes or ports if present)
-        let trimmed = self
-            .target
-            .trim()
-            .trim_start_matches("https://")
-            .trim_start_matches("http://")
-            .split('/')
-            .next()
-            .unwrap_or("")
-            .trim();
+        // Clean domain target (strip protocol schemes case-insensitively or ports if present)
+        let raw_trimmed = self.target.trim();
+        let without_scheme = if let Some(idx) = raw_trimmed.find("://") {
+            &raw_trimmed[idx + 3..]
+        } else {
+            raw_trimmed
+        };
+        let trimmed = without_scheme.split('/').next().unwrap_or("").trim();
 
         let cleaned = if trimmed.starts_with('[') {
             if let Some(end) = trimmed.find(']') {

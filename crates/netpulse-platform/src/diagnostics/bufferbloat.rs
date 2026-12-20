@@ -68,7 +68,7 @@ impl BufferbloatProbe {
                 idle_rtt_ms: 0.0,
                 loaded_rtt_ms: 0.0,
                 delta_rtt_ms: 0.0,
-                grade: "A+".to_string(),
+                grade: "Cancelled".to_string(),
                 source: "live".to_string(),
             });
         }
@@ -92,7 +92,7 @@ impl BufferbloatProbe {
                 idle_rtt_ms: 0.0,
                 loaded_rtt_ms: 0.0,
                 delta_rtt_ms: 0.0,
-                grade: "A+".to_string(),
+                grade: "Cancelled".to_string(),
                 source: "live".to_string(),
             });
         }
@@ -204,7 +204,7 @@ impl BufferbloatProbe {
                 idle_rtt_ms,
                 loaded_rtt_ms: 0.0,
                 delta_rtt_ms: 0.0,
-                grade: "A+".to_string(),
+                grade: "Cancelled".to_string(),
                 source: "live".to_string(),
             });
         }
@@ -232,17 +232,24 @@ impl BufferbloatProbe {
 
 pub(crate) fn parse_url_endpoint(url: &str) -> (String, u16, String) {
     let raw = url.trim();
-    let (host_port, path) = if let Some(idx) = raw.find("://") {
+    let (scheme, host_port, path) = if let Some(idx) = raw.find("://") {
+        let scheme = raw[..idx].to_ascii_lowercase();
         let rest = &raw[idx + 3..];
         if let Some(slash_idx) = rest.find('/') {
-            (&rest[..slash_idx], &rest[slash_idx..])
+            (Some(scheme), &rest[..slash_idx], &rest[slash_idx..])
         } else {
-            (rest, "/")
+            (Some(scheme), rest, "/")
         }
     } else if let Some(slash_idx) = raw.find('/') {
-        (&raw[..slash_idx], &raw[slash_idx..])
+        (None, &raw[..slash_idx], &raw[slash_idx..])
     } else {
-        (raw, "/")
+        (None, raw, "/")
+    };
+
+    let default_port = if scheme.as_deref() == Some("https") {
+        443
+    } else {
+        80
     };
 
     let (host, port) = if host_port.starts_with('[') {
@@ -250,13 +257,15 @@ pub(crate) fn parse_url_endpoint(url: &str) -> (String, u16, String) {
             let h = &host_port[1..bracket_end];
             let after = &host_port[bracket_end + 1..];
             let p = if let Some(colon_idx) = after.find(':') {
-                after[colon_idx + 1..].parse::<u16>().unwrap_or(80)
+                after[colon_idx + 1..]
+                    .parse::<u16>()
+                    .unwrap_or(default_port)
             } else {
-                80
+                default_port
             };
             (h, p)
         } else {
-            (host_port, 80)
+            (host_port, default_port)
         }
     } else if let Some(colon_idx) = host_port.rfind(':') {
         let maybe_port = &host_port[colon_idx + 1..];
@@ -264,13 +273,13 @@ pub(crate) fn parse_url_endpoint(url: &str) -> (String, u16, String) {
             if !host_port[..colon_idx].contains(':') {
                 (&host_port[..colon_idx], p)
             } else {
-                (host_port, 80)
+                (host_port, default_port)
             }
         } else {
-            (host_port, 80)
+            (host_port, default_port)
         }
     } else {
-        (host_port, 80)
+        (host_port, default_port)
     };
 
     (host.to_string(), port, path.to_string())
