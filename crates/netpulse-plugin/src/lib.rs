@@ -282,6 +282,16 @@ impl PluginRegistry {
         }
     }
 
+    /// A registry serving `host_contract` backed by a custom config storage
+    /// (for example `JsonFileConfigStorage` in the desktop shell).
+    pub fn with_config_storage(host_contract: u32, storage: Box<dyn PluginConfigStorage>) -> Self {
+        Self {
+            host_contract,
+            plugins: Vec::new(),
+            config_manager: PluginConfigManager::new(storage, None),
+        }
+    }
+
     /// Access reference to the internal [`PluginConfigManager`].
     pub fn config_manager(&self) -> &PluginConfigManager {
         &self.config_manager
