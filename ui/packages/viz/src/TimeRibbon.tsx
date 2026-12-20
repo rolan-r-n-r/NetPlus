@@ -34,7 +34,7 @@ export interface TimeRibbonProps {
   highlightPacketId?: number;
   highlightTimestamp?: number;
   selectedIndex?: number | null;
-  onSelectEvent?: (event: any, index: number) => void;
+  onSelectEvent?: (event: RibbonEvent, index: number) => void;
   axisTicks?: Array<{ positionPercent: number; label: string }>;
   collisionOffsetPx?: number;
   showCountBadge?: boolean;
@@ -62,6 +62,10 @@ export const TimeRibbon = memo(function TimeRibbon({
 }: TimeRibbonProps): ReactElement {
   const highlightedRef = useRef<HTMLButtonElement | null>(null);
   const markRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    markRefs.current.length = events.length;
+  }, [events.length]);
 
   useEffect(() => {
     if (highlightedRef.current) {

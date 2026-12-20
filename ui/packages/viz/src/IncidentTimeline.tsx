@@ -81,8 +81,13 @@ export const IncidentTimelineViz = memo(function IncidentTimelineViz({
         {nodes.map((node, index) => {
           const f = node.finding;
           const conf = f.confidence_percent;
+          // Invariant: confidence is NOT severity — use neutral/indigo confidence ramp.
           const color =
-            conf >= 80 ? "var(--np-finding, #ef4444)" : conf >= 50 ? "#f59e0b" : "#10b981";
+            conf >= 80
+              ? "var(--np-conf-high)"
+              : conf >= 50
+              ? "var(--np-conf-mid)"
+              : "var(--np-conf-low)";
 
           return (
             <div
@@ -92,6 +97,7 @@ export const IncidentTimelineViz = memo(function IncidentTimelineViz({
             >
               {/* Timeline marker node dot */}
               <span
+                aria-hidden="true"
                 style={{
                   position: "absolute",
                   left: "-1.95rem",

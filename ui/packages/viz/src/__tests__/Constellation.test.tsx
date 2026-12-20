@@ -69,12 +69,21 @@ describe("Constellation Component", () => {
     // Tooltip should be rendered with details
     const trafficLabel = screen.getByText("Traffic");
     expect(trafficLabel).toBeInTheDocument();
-    expect(screen.getByText("1.0 MB")).toBeInTheDocument();
+    expect(screen.getAllByText("1.0 MB").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("Flows")).toBeInTheDocument();
     expect(screen.getByText("12")).toBeInTheDocument();
 
     fireEvent.mouseLeave(nodeBtn);
     expect(screen.queryByText("Flows")).not.toBeInTheDocument();
+  });
+
+  it("omits fake compass bearings and renders volume sublabels with outward anchor", () => {
+    render(<Constellation hosts={mockHosts} />);
+    expect(screen.queryByText("000°")).not.toBeInTheDocument();
+    expect(screen.queryByText("180°")).not.toBeInTheDocument();
+    expect(screen.getByText("INNER RING = HIGHEST VOLUME")).toBeInTheDocument();
+    expect(screen.getByText("1.0 MB")).toBeInTheDocument();
+    expect(screen.getByText("512 KB")).toBeInTheDocument();
   });
 
   it("generates unique SVG defs IDs using React useId across multiple instances", () => {

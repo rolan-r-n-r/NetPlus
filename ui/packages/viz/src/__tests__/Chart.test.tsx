@@ -236,5 +236,24 @@ describe("Chart Spline Hover Tooltip", () => {
     expect(tooltip).toHaveTextContent("0 B/s");
     expect(tooltip.textContent).not.toContain("NaN");
   });
+
+  it("uses monotone cubic spline interpolation with zero overshoot below baseline", async () => {
+    const { buildBezierPath } = await import("../geometry/spline");
+    // Spike up to y=20 then flat back to baseline y=150 (SVG Y increases downward)
+    const pts = [
+      { x: 0, y: 150 },
+      { x: 50, y: 150 },
+      { x: 100, y: 20 },
+      { x: 150, y: 150 },
+      { x: 200, y: 150 },
+    ];
+    const d = buildBezierPath(pts);
+    const nums = d.match(/-?\d+(\.\d+)?/g)?.map(Number) ?? [];
+    // Every Y coordinate (odd indices in M/C coordinate pairs) must stay strictly within [20, 150]
+    for (let i = 1; i < nums.length; i += 2) {
+      expect(nums[i]!).toBeGreaterThanOrEqual(20);
+      expect(nums[i]!).toBeLessThanOrEqual(150);
+    }
+  });
 });
 

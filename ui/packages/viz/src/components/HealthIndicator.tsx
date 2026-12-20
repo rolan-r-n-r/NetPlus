@@ -67,7 +67,7 @@ export function HealthIndicator({
 
   if (layout === "vertical") {
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }} role="status">
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
           {showIcon && (
             <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
@@ -106,7 +106,6 @@ export function HealthIndicator({
         fontWeight: 500,
         color: "var(--np-text)",
       }}
-      role="status"
     >
       {showIcon && (
         <span

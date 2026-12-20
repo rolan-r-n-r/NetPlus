@@ -889,40 +889,111 @@ export const GlobalTrafficMap = memo(function GlobalTrafficMap({
       </header>
 
       {/* 2. Prominent Coverage & Resolution Accounting Banner */}
-      {unresolvedPublicHosts.length > 0 && (
-        <div className="np-geomap-coverage-banner" role="status" aria-live="polite">
-          <div className="np-geomap-coverage-banner__info">
-            <span className="np-geomap-coverage-banner__icon" aria-hidden="true">
-              ℹ
-            </span>
-            <span>
-              <strong>{unresolvedPublicHosts.length} public endpoint{unresolvedPublicHosts.length > 1 ? "s" : ""}</strong> without physical coordinate resolution ({humanBytes(coverageStats.unresolvedBytes)} · {(100 - coverageStats.resolvedBytesPercent).toFixed(0)}% of observed traffic
-              {coverageStats.countryHostsCount > 0 ? ` · ${coverageStats.countryHostsCount} country-level` : ""}
-              {coverageStats.networkOnlyPresentationHostsCount > 0 ? ` · ${coverageStats.networkOnlyPresentationHostsCount} network-only` : ""}
-              {coverageStats.unknownGeographicHostsCount > 0 ? ` · ${coverageStats.unknownGeographicHostsCount} unknown` : ""}
-              {coverageStats.ipv6DeferredHostsCount && coverageStats.ipv6DeferredHostsCount > 0 ? ` · ${coverageStats.ipv6DeferredHostsCount} IPv6 deferred` : ""}
-              ). 100% traffic accounted with defensible semantic precision; physical coordinates omitted to prevent false precision.
-            </span>
+      {unresolvedPublicHosts.length > 0 && (() => {
+        const mappedCount = coverageStats.resolvedHostsCount;
+        const networkOnlyCount = coverageStats.networkOnlyPresentationHostsCount;
+        const countryCount = coverageStats.countryHostsCount;
+        // unknownGeographicHostsCount includes network-only hosts; subtract to avoid double-counting.
+        const trulyUnknownCount = Math.max(
+          0,
+          coverageStats.unknownGeographicHostsCount - networkOnlyCount
+        );
+        const totalPub = Math.max(1, coverageStats.publicHostsCount);
+        const mappedPct = (mappedCount / totalPub) * 100;
+        const netOnlyPct = (networkOnlyCount / totalPub) * 100;
+        const countryPct = (countryCount / totalPub) * 100;
+        const unknownPct = Math.max(0, 100 - mappedPct - netOnlyPct - countryPct);
+
+        return (
+          <div className="np-geomap-coverage-banner" role="status" aria-live="polite" style={{ flexDirection: "column", alignItems: "stretch", gap: "8px" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px", flexWrap: "wrap" }}>
+              <div className="np-geomap-coverage-banner__info">
+                <span className="np-geomap-coverage-banner__icon" aria-hidden="true">
+                  ℹ
+                </span>
+                <span>
+                  <strong>{unresolvedPublicHosts.length} public endpoint{unresolvedPublicHosts.length > 1 ? "s" : ""}</strong> without physical coordinate resolution ({humanBytes(coverageStats.unresolvedBytes)} · {(100 - coverageStats.resolvedBytesPercent).toFixed(0)}% of public traffic
+                  {countryCount > 0 ? ` · ${countryCount} country-level` : ""}
+                  {networkOnlyCount > 0 ? ` · ${networkOnlyCount} network-only (ASN)` : ""}
+                  {trulyUnknownCount > 0 ? ` · ${trulyUnknownCount} unknown` : ""}
+                  {coverageStats.ipv6DeferredHostsCount && coverageStats.ipv6DeferredHostsCount > 0 ? ` · ${coverageStats.ipv6DeferredHostsCount} IPv6 deferred` : ""}
+                  ). Coordinates omitted where unverified.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="np-btn np-btn--ghost np-btn--sm np-geomap-coverage-banner__btn"
+                onClick={() =>
+                  handleSetSelection({
+                    kind: "unresolvedGroup",
+                    title: "Unresolved Public Destinations",
+                    entityId: UNRESOLVED_PUBLIC_ENTITY_ID,
+                    memberHosts: unresolvedPublicHosts,
+                  })
+                }
+              >
+                Inspect Unresolved
+              </button>
+            </div>
+
+            {/* Proportional Resolution Coverage Bar */}
+            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+              <div
+                aria-hidden="true"
+                style={{
+                  display: "flex",
+                  height: "6px",
+                  width: "100%",
+                  borderRadius: "var(--np-radius-pill)",
+                  overflow: "hidden",
+                  background: "var(--np-surface-recessed)",
+                  gap: "2px",
+                }}
+              >
+                {mappedPct > 0 && (
+                  <div style={{ width: `${mappedPct}%`, background: "var(--np-viz-1)", minWidth: "3px" }} />
+                )}
+                {countryPct > 0 && (
+                  <div style={{ width: `${countryPct}%`, background: "var(--np-viz-3)", minWidth: "3px" }} />
+                )}
+                {netOnlyPct > 0 && (
+                  <div style={{ width: `${netOnlyPct}%`, background: "var(--np-viz-2)", minWidth: "3px" }} />
+                )}
+                {unknownPct > 0 && (
+                  <div style={{ width: `${unknownPct}%`, background: "var(--np-neutral)", opacity: 0.45, minWidth: "3px" }} />
+                )}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "10px", fontSize: "11px", color: "var(--np-text-dim)", fontFamily: "var(--np-font-mono)" }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                  <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: "var(--np-viz-1)" }} />
+                  Mapped: {mappedCount}
+                </span>
+                {countryCount > 0 && (
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                    <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: "var(--np-viz-3)" }} />
+                    Country: {countryCount}
+                  </span>
+                )}
+                {networkOnlyCount > 0 && (
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                    <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: "var(--np-viz-2)" }} />
+                    ASN only: {networkOnlyCount}
+                  </span>
+                )}
+                {trulyUnknownCount > 0 && (
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                    <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: "var(--np-neutral)", opacity: 0.7 }} />
+                    Unknown: {trulyUnknownCount}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
-          <button
-            type="button"
-            className="np-btn np-btn--ghost np-btn--sm np-geomap-coverage-banner__btn"
-            onClick={() =>
-              handleSetSelection({
-                kind: "unresolvedGroup",
-                title: "Unresolved Public Destinations",
-                entityId: UNRESOLVED_PUBLIC_ENTITY_ID,
-                memberHosts: unresolvedPublicHosts,
-              })
-            }
-          >
-            Inspect Unresolved
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Screen Reader Live Region (Throttled to >=5% coverage changes) */}
-      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+      <div className="np-sr-only" role="status" aria-live="polite" aria-atomic="true">
         {srAnnouncement}
       </div>
 
@@ -1161,21 +1232,27 @@ export const GlobalTrafficMap = memo(function GlobalTrafficMap({
                       </text>
                     )}
 
-                    {/* Greedy Collision-Avoidance Text Label (if placed) */}
-                    {labelPlacement && labelPlacement.visible && (
-                      <text
-                        x={labelPlacement.x - node.x}
-                        y={labelPlacement.y - node.y}
-                        textAnchor={labelPlacement.anchor}
-                        fill={isSelected ? "var(--np-accent, #2fe0d6)" : "var(--np-text, #e7ebf3)"}
-                        fontSize="9px"
-                        fontFamily="var(--np-font-mono, monospace)"
-                        fontWeight={isSelected ? "bold" : "normal"}
-                        style={{ pointerEvents: "none", userSelect: "none" }}
-                      >
-                        {labelPlacement.text}
-                      </text>
-                    )}
+                    {/* Greedy Collision-Avoidance Text Label (if placed) with halo & breathing room */}
+                    {labelPlacement && labelPlacement.visible && (() => {
+                      const padX = labelPlacement.anchor === "start" ? 6 : labelPlacement.anchor === "end" ? -6 : 0;
+                      return (
+                        <text
+                          x={labelPlacement.x - node.x + padX}
+                          y={labelPlacement.y - node.y}
+                          textAnchor={labelPlacement.anchor}
+                          fill={isSelected ? "var(--np-accent)" : "var(--np-text)"}
+                          fontSize="9.5px"
+                          fontFamily="var(--np-font-mono)"
+                          fontWeight={isSelected ? "bold" : "600"}
+                          stroke="var(--np-surface-1)"
+                          strokeWidth={3.5}
+                          strokeLinejoin="round"
+                          style={{ pointerEvents: "none", userSelect: "none", paintOrder: "stroke fill" }}
+                        >
+                          {labelPlacement.text}
+                        </text>
+                      );
+                    })()}
                   </g>
                 );
               })}
@@ -1258,7 +1335,6 @@ export const GlobalTrafficMap = memo(function GlobalTrafficMap({
             className={`np-geomap-tooltip np-geomap-tooltip--${tooltipPlacement.placementY}`}
             role="tooltip"
             id={`np-geomap-tooltip-${baseId}`}
-            aria-hidden="true"
             style={
               {
                 left: `${tooltipPlacement.left}px`,
@@ -1357,7 +1433,7 @@ export const GlobalTrafficMap = memo(function GlobalTrafficMap({
       {/* 4. Non-Visual Screen Reader Static Description (aria-live="off" avoids AT flooding on 1.5s polling) */}
       {/* FINDING-006 fix: The first throttled region above the SVG handles coverage-change announcements.
           This region is a static description read on focus, not on every render. */}
-      <div className="sr-only" role="note" aria-live="off">
+      <div className="np-sr-only" role="note" aria-live="off">
         Global Traffic Map: {coverageStats.publicHostsCount} public endpoints observed.{" "}
         {coverageStats.resolvedHostsCount} geographically resolved, {coverageStats.unresolvedHostsCount} unresolved.{" "}
         {humanBytes(coverageStats.totalBytes)} total observed traffic across {distinctCountries.length} resolved countries and {distinctAsns.length} autonomous systems.

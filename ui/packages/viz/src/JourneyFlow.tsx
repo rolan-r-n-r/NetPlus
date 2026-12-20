@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback } from "react";
+import { Fragment, memo, useCallback, useId, useRef } from "react";
 import type { ReactElement } from "react";
 import type { FanoutNode, JourneyStage, StageKind, EvidenceRef } from "@netpulse/contract";
 import { EvidenceChips } from "@netpulse/components";
@@ -141,6 +141,8 @@ export const JourneyFlow = memo(function JourneyFlow({
   onNavigate,
   labels,
 }: JourneyFlowProps): ReactElement {
+  const baseId = useId();
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const activeIndex =
     selectedStageIndex !== null && selectedStageIndex >= 0 && selectedStageIndex < stages.length
       ? selectedStageIndex
@@ -185,8 +187,7 @@ export const JourneyFlow = memo(function JourneyFlow({
 
       if (targetIndex !== null) {
         onSelectStage?.(targetIndex);
-        const targetEl = document.getElementById(`journey-tab-${targetIndex}`);
-        targetEl?.focus();
+        tabRefs.current[targetIndex]?.focus();
       }
     },
     [stages, onSelectStage]
@@ -214,12 +215,15 @@ export const JourneyFlow = memo(function JourneyFlow({
           return (
             <Fragment key={`${s.kind}-${i}`}>
               <button
+                ref={(el) => {
+                  tabRefs.current[i] = el;
+                }}
                 type="button"
-                id={`journey-tab-${i}`}
+                id={`${baseId}-tab-${i}`}
                 tabIndex={isRovingFocusable ? 0 : -1}
                 role="tab"
                 aria-selected={isSelected}
-                aria-controls="journey-stage-readout"
+                aria-controls={`${baseId}-panel`}
                 aria-label={stageAria}
                 className={`np-jflow__node ${isSelected ? "np-jflow__node--active" : ""}`}
                 title={s.narration}
@@ -244,9 +248,9 @@ export const JourneyFlow = memo(function JourneyFlow({
       {/* 2. Master-Detail Active Stage Readout Console (role="tabpanel") */}
       {activeStage && activeIndex !== null && (
         <div
-          id="journey-stage-readout"
+          id={`${baseId}-panel`}
           role="tabpanel"
-          aria-labelledby={`journey-tab-${activeIndex}`}
+          aria-labelledby={`${baseId}-tab-${activeIndex}`}
           className="np-jflow__readout"
         >
           <div className="np-jflow__readout-header">

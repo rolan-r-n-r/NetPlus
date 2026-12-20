@@ -78,10 +78,11 @@ export const Chart = memo(function Chart({
 
   const W = 500;
   const H = height;
-  const paddingLeft = 75; // Generous left margin so rate labels (e.g. 500 KB/s) never clip
+  const paddingLeft = 72; // Generous left margin so rate labels (e.g. 500 KB/s) never clip
+  const paddingTop = variant === "gains" ? 20 : 12;
   const paddingBottom = 28;
-  const chartW = W - paddingLeft - 15;
-  const chartH = H - paddingBottom - 10;
+  const chartW = W - paddingLeft - 14;
+  const chartH = H - paddingBottom - paddingTop;
 
   // Calculate points strictly per series data length
   const seriesPoints = series.map((s) => {
@@ -90,7 +91,7 @@ export const Chart = memo(function Chart({
       const cleanVal = typeof val === "number" && !isNaN(val) ? Math.max(0, val) : 0;
       return {
         x: paddingLeft + (idx / Math.max(1, sLen - 1)) * chartW,
-        y: 10 + chartH - (Math.min(computedMax, cleanVal) / computedMax) * chartH,
+        y: paddingTop + chartH - (Math.min(computedMax, cleanVal) / computedMax) * chartH,
       };
     });
   });
@@ -107,7 +108,7 @@ export const Chart = memo(function Chart({
   });
 
   const firstSeriesPts = seriesPoints[0] || [];
-  const peakPt = firstSeriesPts[peakIdx] || { x: paddingLeft + chartW / 2, y: 10 + chartH / 2 };
+  const peakPt = firstSeriesPts[peakIdx] || { x: paddingLeft + chartW / 2, y: paddingTop + chartH / 2 };
 
   // Guard against stale hoverIndex if series length changes dynamically
   const activeHoverIndex =
@@ -140,8 +141,29 @@ export const Chart = memo(function Chart({
         viewBox={`0 0 ${W} ${H}`}
         style={{ width: "100%", height: "100%", display: "block" }}
         role="img"
+        tabIndex={0}
         aria-label={variant === "throughput" ? "Throughput and Lineage time-series spline chart" : "Throughput burst rate gains spline chart"}
         onMouseLeave={() => setHoverIndex(null)}
+        onBlur={() => setHoverIndex(null)}
+        onKeyDown={(e) => {
+          const maxIdx = primarySeries.data.length - 1;
+          if (maxIdx < 0) return;
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            setHoverIndex((prev) => (prev === null ? 0 : Math.min(maxIdx, prev + 1)));
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            setHoverIndex((prev) => (prev === null ? maxIdx : Math.max(0, prev - 1)));
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            setHoverIndex(0);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            setHoverIndex(maxIdx);
+          } else if (e.key === "Escape") {
+            setHoverIndex(null);
+          }
+        }}
       >
         <defs>
           <linearGradient id={gradientId1} x1="0" y1="0" x2="0" y2="1">
@@ -153,13 +175,14 @@ export const Chart = memo(function Chart({
             <stop offset="100%" stopColor="var(--np-accent-2, #7c83f7)" stopOpacity="0.0" />
           </linearGradient>
           <clipPath id={clipId}>
-            <rect x={paddingLeft - 2} y={5} width={chartW + 4} height={chartH + 10} />
+            <rect x={paddingLeft - 2} y={paddingTop - 4} width={chartW + 4} height={chartH + 8} />
           </clipPath>
         </defs>
 
         {/* Dynamic Grid Lines & Axis Ticks */}
         {computedTicks.map((tick, i) => {
-          const y = 10 + chartH - (tick / computedMax) * chartH;
+          const y = paddingTop + chartH - (tick / computedMax) * chartH;
+          const isZero = tick === 0;
           return (
             <g key={i}>
               <line
@@ -167,14 +190,14 @@ export const Chart = memo(function Chart({
                 y1={y}
                 x2={W - 10}
                 y2={y}
-                stroke="var(--np-border, rgba(255,255,255,0.06))"
-                strokeDasharray="4 4"
+                stroke={isZero ? "var(--np-border-strong)" : "var(--np-border)"}
+                strokeDasharray={isZero ? undefined : "4 4"}
               />
               <text
                 x={paddingLeft - 8}
                 y={y + 4}
                 fill="var(--np-text-mute)"
-                fontSize="10"
+                fontSize="11"
                 textAnchor="end"
                 fontFamily="var(--np-font-mono)"
               >
@@ -193,8 +216,8 @@ export const Chart = memo(function Chart({
               x={x}
               y={H - 6}
               fill="var(--np-text-mute)"
-              fontSize="10"
-              textAnchor="middle"
+              fontSize="11"
+              textAnchor={idx === 0 ? "start" : idx === timestamps.length - 1 ? "end" : "middle"}
               fontFamily="var(--np-font-mono)"
             >
               {ts}
@@ -206,7 +229,7 @@ export const Chart = memo(function Chart({
         <g clipPath={`url(#${clipId})`}>
           {seriesPoints.map((pts, sIdx) => {
             const pathD = buildBezierPath(pts);
-            const areaD = buildBezierAreaPath(pts, 10 + chartH);
+            const areaD = buildBezierAreaPath(pts, paddingTop + chartH);
             const seriesColor = series[sIdx]?.color;
             const color =
               seriesColor ||
@@ -238,7 +261,7 @@ export const Chart = memo(function Chart({
               key={i}
               data-testid={`chart-hover-col-${i}`}
               x={pt.x - step / 2}
-              y={10}
+              y={paddingTop}
               width={step}
               height={chartH}
               fill="transparent"
@@ -254,9 +277,9 @@ export const Chart = memo(function Chart({
           <g>
             <line
               x1={hoverPt.x}
-              y1={10}
+              y1={paddingTop}
               x2={hoverPt.x}
-              y2={10 + chartH}
+              y2={paddingTop + chartH}
               stroke="var(--np-accent, #2fe0d6)"
               strokeDasharray="2 2"
               opacity={0.7}
@@ -309,15 +332,15 @@ export const Chart = memo(function Chart({
             top: `${(anchorY / H) * 100}%`,
             left: `${leftPct}%`,
             transform: `translate(${transformX}, ${transformY})`,
-            background: "var(--np-surface-raised, rgba(15, 23, 42, 0.94))",
-            backdropFilter: "blur(12px)",
-            WebkitBackdropFilter: "blur(12px)",
-            border: "1px solid var(--np-border-strong, rgba(255, 255, 255, 0.15))",
-            borderRadius: "var(--np-radius-md, 8px)",
+            background: "var(--np-surface-overlay, var(--np-surface-1))",
+            backdropFilter: "var(--np-glass-blur)",
+            WebkitBackdropFilter: "var(--np-glass-blur)",
+            border: "1px solid var(--np-border-strong)",
+            borderRadius: "var(--np-radius-sm)",
             padding: "8px 12px",
-            boxShadow: "var(--np-neu-floating, 0 10px 25px rgba(0, 0, 0, 0.5))",
+            boxShadow: "var(--np-elev-2)",
             pointerEvents: "none",
-            zIndex: 10,
+            zIndex: "var(--np-z-popover, 60)" as unknown as number,
             minWidth: "120px",
             whiteSpace: "nowrap",
           }}
@@ -329,15 +352,15 @@ export const Chart = memo(function Chart({
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: "8px",
-                borderBottom: "1px solid var(--np-border, rgba(255, 255, 255, 0.08))",
+                borderBottom: "1px solid var(--np-border)",
                 paddingBottom: "4px",
                 marginBottom: "6px",
               }}
             >
               <span
                 style={{
-                  fontSize: "10px",
-                  color: "var(--np-text-mute, #64748b)",
+                  fontSize: "11px",
+                  color: "var(--np-text-mute)",
                   textTransform: "uppercase",
                   letterSpacing: "0.05em",
                   fontWeight: 600,
@@ -404,30 +427,37 @@ export const Chart = memo(function Chart({
         </div>
       )}
 
-      {/* Tactile Callout Badge for Peak Gains */}
-      {variant === "gains" && peakVal > 0 && peakBadgeText && (
-        <div
-          style={{
-            position: "absolute",
-            top: `${(peakPt.y / H) * 100 - 18}%`,
-            left: `${(peakPt.x / W) * 100}%`,
-            transform: "translate(-50%, -100%)",
-            background: "var(--np-surface-raised, var(--np-surface-1))",
-            border: "1px solid var(--np-border-strong)",
-            color: "var(--np-text)",
-            padding: "2px 8px",
-            borderRadius: "var(--np-radius-pill)",
-            fontSize: "10px",
-            fontFamily: "var(--np-font-mono)",
-            fontWeight: 700,
-            whiteSpace: "nowrap",
-            boxShadow: "var(--np-neu-control)",
-            pointerEvents: "none",
-          }}
-        >
-          {peakBadgeText}
-        </div>
-      )}
+      {/* Tactile Callout Badge for Peak Gains — anchored cleanly above peak dot */}
+      {variant === "gains" && peakVal > 0 && peakBadgeText && (() => {
+        const peakLeftPct = (peakPt.x / W) * 100;
+        const peakTopPct = (peakPt.y / H) * 100;
+        const clampedLeft = Math.min(88, Math.max(18, peakLeftPct));
+        const showBelow = peakTopPct < 24;
+        return (
+          <div
+            style={{
+              position: "absolute",
+              top: showBelow ? `calc(${peakTopPct}% + 10px)` : `calc(${peakTopPct}% - 10px)`,
+              left: `${clampedLeft}%`,
+              transform: showBelow ? "translate(-50%, 0)" : "translate(-50%, -100%)",
+              background: "var(--np-surface-overlay, var(--np-surface-1))",
+              border: "1px solid var(--np-accent-line, var(--np-border-strong))",
+              color: "var(--np-accent-strong, var(--np-text))",
+              padding: "2px 8px",
+              borderRadius: "var(--np-radius-pill)",
+              fontSize: "11px",
+              fontFamily: "var(--np-font-mono)",
+              fontWeight: 700,
+              fontVariantNumeric: "tabular-nums",
+              whiteSpace: "nowrap",
+              boxShadow: "var(--np-elev-1)",
+              pointerEvents: "none",
+            }}
+          >
+            {peakBadgeText}
+          </div>
+        );
+      })()}
     </div>
   );
 });

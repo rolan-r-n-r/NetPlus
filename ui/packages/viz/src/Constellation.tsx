@@ -12,11 +12,11 @@ import { EvidenceChips } from "@netpulse/components";
 import { humanBytes, hostSourceLabel, primaryHostName } from "./utils";
 import { calculateTooltipPlacement } from "./geo/tooltipPlacement";
 
-const W = 720;
-const H = 500;
+const W = 780;
+const H = 520;
 const CX = W / 2;
 const CY = H / 2;
-const RINGS = [96, 150, 205]; // inner→outer; heavier hosts sit closer to YOU
+const RINGS = [104, 158, 212]; // inner→outer; heavier hosts sit closer to YOU
 const MAX_NODES = 12; // keep the field legible; overflow is disclosed honestly
 const YOU_R = 26;
 
@@ -24,15 +24,15 @@ export type Status = "active" | "idle";
 export type SemanticStatus = "healthy" | "busy" | "warning" | "error" | "idle";
 
 const STATUS_COLORS: Record<SemanticStatus, string> = {
-  healthy: "#2fe0d6",
-  busy: "#6f76f5",
-  warning: "#f2b64d",
-  error: "#ef6167",
-  idle: "#a0aec0",
+  healthy: "var(--np-viz-1)",
+  busy: "var(--np-viz-2)",
+  warning: "var(--np-notable)",
+  error: "var(--np-finding)",
+  idle: "var(--np-neutral)",
 };
 
 function getStatusColor(status: SemanticStatus): string {
-  return STATUS_COLORS[status] || "#a0aec0";
+  return STATUS_COLORS[status] || "var(--np-neutral)";
 }
 
 interface Placed {
@@ -57,8 +57,12 @@ function hashStr(s: string): number {
   return h >>> 0;
 }
 
-function truncate(s: string, n = 16): string {
-  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
+/** Middle-aware truncation so long CDN hostnames stay distinguishable. */
+function truncate(s: string, n = 20): string {
+  if (s.length <= n) return s;
+  const tail = 5;
+  const head = Math.max(6, n - tail - 1);
+  return `${s.slice(0, head)}…${s.slice(-tail)}`;
 }
 
 /** Determine semantic status mapping from real telemetry */
@@ -119,7 +123,9 @@ function layout(hosts: BreakdownRow[]): Placed[] {
     const n = rows.length;
     const ordered = [...rows].sort((a, b) => hashStr(a.label) - hashStr(b.label));
     ordered.forEach((row, j) => {
-      const angle = (j / Math.max(n, 1)) * Math.PI * 2 + ring * 0.5;
+      // Stagger each ring into the angular gaps of adjacent rings to minimize overlap
+      const ringOffset = ring * (Math.PI / Math.max(n, 2)) - Math.PI / 6;
+      const angle = (j / Math.max(n, 1)) * Math.PI * 2 + ringOffset;
       // Node dot radius: 5.5px to 10.5px
       const size = 5.5 + Math.sqrt(row.bytes / maxBytes) * 5;
       placed.push({
@@ -233,6 +239,9 @@ export const Constellation = memo(function Constellation({
 
   // Imperative animation state refs
   const nodeRefs = useRef<Array<SVGGElement | null>>([]);
+  const labelRefs = useRef<Array<SVGGElement | null>>([]);
+  const labelTextRefs = useRef<Array<SVGTextElement | null>>([]);
+  const labelVolRefs = useRef<Array<SVGTextElement | null>>([]);
   const arcRefs = useRef<Array<SVGPathElement | null>>([]);
   const packetRefs = useRef<Array<SVGCircleElement | null>>([]);
   const posRef = useRef<Array<{ x: number; y: number }>>([]);
@@ -245,6 +254,9 @@ export const Constellation = memo(function Constellation({
   // Clean up stale refs when placed length changes
   useEffect(() => {
     nodeRefs.current.splice(placed.length);
+    labelRefs.current.splice(placed.length);
+    labelTextRefs.current.splice(placed.length);
+    labelVolRefs.current.splice(placed.length);
     arcRefs.current.splice(placed.length);
     packetRefs.current.splice(placed.length);
     posRef.current.splice(placed.length);
@@ -262,16 +274,51 @@ export const Constellation = memo(function Constellation({
     prevKeys.current = new Set(placed.map((p) => p.key));
   }, [placed]);
 
-  // Paint single frame
+  // Paint single frame with outward radial label placement (prevents crashing into YOU hub)
   const paint = useCallback((rot: number, phase: number) => {
     for (let i = 0; i < placed.length; i++) {
       const p = placed[i]!;
       const a = p.angle + rot;
-      const x = CX + Math.cos(a) * p.radius;
-      const y = CY + Math.sin(a) * p.radius;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      const x = CX + cos * p.radius;
+      const y = CY + sin * p.radius;
       posRef.current[i] = { x, y };
       nodeRefs.current[i]?.setAttribute("transform", `translate(${x} ${y})`);
       arcRefs.current[i]?.setAttribute("d", `M${CX} ${CY} L${x} ${y}`);
+
+      // Outward label orientation away from center YOU hub
+      const labelG = labelRefs.current[i];
+      const nameEl = labelTextRefs.current[i];
+      const volEl = labelVolRefs.current[i];
+      if (labelG && nameEl) {
+        let anchor: "start" | "end" | "middle" = "middle";
+        let lx = 0;
+        let ly = 0;
+        if (cos > 0.25) {
+          anchor = "start";
+          lx = p.size + 8;
+          ly = -1;
+        } else if (cos < -0.25) {
+          anchor = "end";
+          lx = -(p.size + 8);
+          ly = -1;
+        } else if (sin >= 0) {
+          anchor = "middle";
+          ly = p.size + 14;
+        } else {
+          anchor = "middle";
+          ly = -(p.size + 16);
+        }
+        labelG.setAttribute("transform", `translate(${lx.toFixed(1)} ${ly.toFixed(1)})`);
+        nameEl.setAttribute("text-anchor", anchor);
+        nameEl.style.textAnchor = anchor;
+        if (volEl) {
+          volEl.setAttribute("text-anchor", anchor);
+          volEl.style.textAnchor = anchor;
+        }
+      }
+
       const pk = packetRefs.current[i];
       if (pk) {
         if (p.status === "active" && !reduced) {
@@ -291,8 +338,13 @@ export const Constellation = memo(function Constellation({
     paint(rotationRef.current, phaseRef.current);
   }, [placed, reduced, paint]);
 
-  // Animation loop with rAF
+  // Animation loop with rAF — halts completely when reduced-motion is set, paused, or empty.
   useEffect(() => {
+    if (reduced || !playing || placed.length === 0) {
+      paint(rotationRef.current, phaseRef.current);
+      return;
+    }
+
     let raf = 0;
     let last = 0;
 
@@ -300,9 +352,9 @@ export const Constellation = memo(function Constellation({
       const dt = last ? Math.min((ts - last) / 1000, 0.05) : 0;
       last = ts;
 
-      // Rotation advances when playing, not hovered, not dragging
-      if (playing && !hoveredRef.current && !draggingRef.current && !reduced) {
-        rotationRef.current += dt * 0.06; // ~3.4°/s calm drift
+      // Calm, readable orbital drift when not hovered and not dragging
+      if (!hoveredRef.current && !draggingRef.current) {
+        rotationRef.current += dt * 0.025;
       }
 
       phaseRef.current = (phaseRef.current + dt * 0.5) % 1;
@@ -350,7 +402,7 @@ export const Constellation = memo(function Constellation({
     }
   }, [onNavigate]);
 
-  const selectedPlaced = placed.find((p) => p.key === selected) ?? null;
+  const selectedPlaced = placed.find((p) => p.key === selectedKey) ?? null;
   const tip = hovered != null ? placed[hovered] : null;
   const tipPos = hovered != null ? posRef.current[hovered] : null;
   const quiet = placed.length === 0;
@@ -414,23 +466,16 @@ export const Constellation = memo(function Constellation({
             <rect width={W} height={H} fill={`url(#${gridId})`} />
           </g>
 
-          {/* Layer 3: Radar Layer (Rings + Continuous Radar Sweep Cone) */}
-          <g className="np-cons__layer-radar">
-            {!quiet &&
-              RINGS.map((r) => <circle key={r} className="np-cons__ring" cx={CX} cy={CY} r={r} />)}
-            {!reduced && (
-              <g transform={`translate(${CX}, ${CY})`}>
-                <g className="np-cons__radar-sweep">
-                  <path
-                    d={`M 0 0 L ${RINGS[RINGS.length - 1]!} 0 A ${
-                      RINGS[RINGS.length - 1]!
-                    } ${RINGS[RINGS.length - 1]!} 0 0 1 ${
-                      Math.cos(0.55) * RINGS[RINGS.length - 1]!
-                    } ${Math.sin(0.55) * RINGS[RINGS.length - 1]!} Z`}
-                    fill="var(--np-accent-soft, rgba(47, 224, 214, 0.045))"
-                  />
-                </g>
-              </g>
+          {/* Layer 3: Precision Concentric Telemetry Rings (no fake sonar wedge) */}
+          <g className="np-cons__layer-radar" aria-hidden="true">
+            {!quiet && (
+              <>
+                <line x1={CX - RINGS[2]! - 12} y1={CY} x2={CX + RINGS[2]! + 12} y2={CY} stroke="var(--np-border)" strokeDasharray="3 5" />
+                <line x1={CX} y1={CY - RINGS[2]! - 12} x2={CX} y2={CY + RINGS[2]! + 12} stroke="var(--np-border)" strokeDasharray="3 5" />
+                {RINGS.map((r) => (
+                  <circle key={r} className="np-cons__ring" cx={CX} cy={CY} r={r} />
+                ))}
+              </>
             )}
           </g>
 
@@ -438,7 +483,7 @@ export const Constellation = memo(function Constellation({
           <g className="np-cons__layer-links">
             {placed.map((p, i) => {
               const isHov = hovered === i;
-              const isSel = p.key === selected;
+              const isSel = p.key === selectedKey;
               const isDimmed = hovered != null && !isHov;
               const linkColor = getStatusColor(p.semanticStatus);
               return (
@@ -534,9 +579,49 @@ export const Constellation = memo(function Constellation({
                         strokeWidth: 1.5,
                       }}
                     />
-                    <text className="np-cons__node-label" y={p.size + 12}>
-                      {truncate(hostNameStr, 18)}
-                    </text>
+                    <g
+                      ref={(el) => {
+                        labelRefs.current[i] = el;
+                      }}
+                      transform={`translate(0 ${p.size + 14})`}
+                      style={{ pointerEvents: "none" }}
+                    >
+                      <text
+                        ref={(el) => {
+                          labelTextRefs.current[i] = el;
+                        }}
+                        className="np-cons__node-label"
+                        y={0}
+                        style={{
+                          fontSize: "11px",
+                          fontWeight: 600,
+                          stroke: "var(--np-surface-1)",
+                          strokeWidth: 4,
+                          strokeLinejoin: "round",
+                          paintOrder: "stroke fill",
+                        }}
+                      >
+                        {truncate(hostNameStr, 20)}
+                      </text>
+                      <text
+                        ref={(el) => {
+                          labelVolRefs.current[i] = el;
+                        }}
+                        y={13}
+                        fill="var(--np-text-mute)"
+                        fontSize="11"
+                        fontFamily="var(--np-font-mono)"
+                        style={{
+                          pointerEvents: "none",
+                          stroke: "var(--np-surface-1)",
+                          strokeWidth: 3.5,
+                          strokeLinejoin: "round",
+                          paintOrder: "stroke fill",
+                        }}
+                      >
+                        {humanBytes(p.row.bytes)}
+                      </text>
+                    </g>
                   </g>
                 </g>
               );
@@ -559,18 +644,21 @@ export const Constellation = memo(function Constellation({
             </text>
           </g>
 
-          {/* Layer 8: HUD Layer */}
-          <g className="np-cons__layer-hud" pointerEvents="none">
-            <path d="M 16 28 L 16 16 L 28 16" fill="none" stroke="var(--np-accent-line, rgba(47, 224, 214, 0.45))" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            <path d={`M ${W - 28} 16 L ${W - 16} 16 L ${W - 16} 28`} fill="none" stroke="var(--np-accent-line, rgba(47, 224, 214, 0.45))" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            <path d={`M 16 ${H - 28} L 16 ${H - 16} L 28 ${H - 16}`} fill="none" stroke="var(--np-accent-line, rgba(47, 224, 214, 0.45))" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            <path d={`M ${W - 28} ${H - 16} L ${W - 16} ${H - 16} L ${W - 16} ${H - 28}`} fill="none" stroke="var(--np-accent-line, rgba(47, 224, 214, 0.45))" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-
-            <text x={CX} y={CY - RINGS[2]! - 8} fill="var(--np-text-mute, #737d94)" fontSize="10" fontFamily="var(--np-font-mono)" textAnchor="middle" opacity="0.8">000°</text>
-            <text x={CX + RINGS[2]! + 14} y={CY + 3} fill="var(--np-text-mute, #737d94)" fontSize="10" fontFamily="var(--np-font-mono)" textAnchor="start" opacity="0.8">090°</text>
-            <text x={CX} y={CY + RINGS[2]! + 15} fill="var(--np-text-mute, #737d94)" fontSize="10" fontFamily="var(--np-font-mono)" textAnchor="middle" opacity="0.8">180°</text>
-            <text x={CX - RINGS[2]! - 14} y={CY + 3} fill="var(--np-text-mute, #737d94)" fontSize="10" fontFamily="var(--np-font-mono)" textAnchor="end" opacity="0.8">270°</text>
-          </g>
+          {/* Layer 8: Subtle Ring Tier Legend (replaces meaningless compass bearings & corner brackets) */}
+          {!quiet && (
+            <g className="np-cons__layer-hud" pointerEvents="none" aria-hidden="true">
+              <text
+                x={14}
+                y={22}
+                fill="var(--np-text-mute)"
+                fontSize="11"
+                fontFamily="var(--np-font-mono)"
+                letterSpacing="0.05em"
+              >
+                INNER RING = HIGHEST VOLUME
+              </text>
+            </g>
+          )}
         </svg>
 
         {/* Layer 9: Tooltip Panel */}
