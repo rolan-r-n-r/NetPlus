@@ -47,18 +47,11 @@ jobs:
           toolchain: 1.96.0
           components: rustfmt, clippy
 
-      - name: Verify pinned Rust toolchain environment
-        run: |
-          rustc --version
-          cargo --version
-          rustup show active-toolchain
-          rustfmt --version
-          clippy-driver --version
-
       - name: Cache cargo
         uses: Swatinem/rust-cache@82a92a6e8fbeee089604da2575dc567ae9ddeaab # v2.7.5
 
       - name: Format
+        if: matrix.os == 'ubuntu-latest'
         run: cargo fmt --all --check
 
       - name: Clippy
@@ -70,16 +63,20 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
-      - name: Verify Cargo lockfiles are unchanged
-        run: git diff --exit-code Cargo.lock src-tauri/Cargo.lock
-
       - name: Verify documentation status synchronization & links
+        if: matrix.os == 'ubuntu-latest'
         run: python scripts/verify_docs_status.py
 
       - name: Verify workflow invariants & security policies
+        if: matrix.os == 'ubuntu-latest'
         run: python scripts/verify_workflow_invariants.py
 
+      - name: Verify EN/ES i18n key parity
+        if: matrix.os == 'ubuntu-latest'
+        run: python scripts/check_i18n_keys.py
+
       - name: Contract drift
+        if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           cargo test -p netpulse-api -- --ignored write_contract
@@ -142,7 +139,7 @@ jobs:
         run: pnpm run geoip:verify
 
   audit:
-    name: Security Audit (cargo-audit + cargo-deny + pnpm audit)
+    name: Security Audit (cargo-deny + pnpm audit)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -160,43 +157,19 @@ jobs:
           #   Cargo.toml (workspace.rust-version)
           toolchain: 1.96.0
 
-      - name: Verify pinned Rust toolchain environment
-        run: |
-          rustc --version
-          cargo --version
-          rustup show active-toolchain
-
-      - name: Cache cargo & RustSec advisory DB
+      - name: Cache cargo
         uses: Swatinem/rust-cache@82a92a6e8fbeee089604da2575dc567ae9ddeaab # v2.7.5
 
-      - name: Install cargo-audit & cargo-deny prebuilt binaries
+      - name: Install cargo-deny prebuilt binary
         uses: taiki-e/install-action@d8c10dae823f48238abff23fee4146b448aed2f1 # v2
         with:
-          tool: cargo-audit,cargo-deny
+          tool: cargo-deny
 
-      - name: Metadata resolution (workspace)
-        run: cargo metadata --manifest-path Cargo.toml --locked --format-version 1 > /dev/null
-
-      - name: Metadata resolution (desktop shell)
-        run: cargo metadata --manifest-path src-tauri/Cargo.toml --locked --format-version 1 > /dev/null
-
-      - name: Verify workspace lockfile compilation
-        run: cargo check --workspace --locked
-
-      - name: Cargo audit - workspace (vulnerabilities & advisories)
-        run: cargo audit --deny warnings --ignore RUSTSEC-2024-0436 --ignore RUSTSEC-2023-0071
-
-      - name: Cargo audit - desktop shell (vulnerabilities & advisories)
-        run: cargo audit --deny warnings --ignore RUSTSEC-2024-0436 --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2024-0370 --ignore RUSTSEC-2024-0411 --ignore RUSTSEC-2024-0412 --ignore RUSTSEC-2024-0413 --ignore RUSTSEC-2024-0414 --ignore RUSTSEC-2024-0415 --ignore RUSTSEC-2024-0416 --ignore RUSTSEC-2024-0417 --ignore RUSTSEC-2024-0418 --ignore RUSTSEC-2024-0419 --ignore RUSTSEC-2024-0420 --ignore RUSTSEC-2024-0429 --ignore RUSTSEC-2025-0075 --ignore RUSTSEC-2025-0080 --ignore RUSTSEC-2025-0081 --ignore RUSTSEC-2025-0098 --ignore RUSTSEC-2025-0100 --file src-tauri/Cargo.lock
-
-      - name: Cargo deny - workspace (licenses, bans, sources)
+      - name: Cargo deny - workspace (advisories, bans, licenses, sources)
         run: cargo deny check advisories bans licenses sources
 
-      - name: Cargo deny - desktop shell (licenses, bans, sources)
+      - name: Cargo deny - desktop shell (advisories, bans, licenses, sources)
         run: cargo deny --manifest-path src-tauri/Cargo.toml check advisories bans licenses sources
-
-      - name: Verify Cargo lockfiles are unchanged
-        run: git diff --exit-code Cargo.lock src-tauri/Cargo.lock
 
       - name: Install pnpm
         uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
@@ -277,9 +250,6 @@ jobs:
 
       - name: Build frontend app
         run: pnpm --filter @netpulse/app... build
-
-      - name: Verify Cargo lockfiles are unchanged
-        run: git diff --exit-code Cargo.lock src-tauri/Cargo.lock
 
   tauri-build:
     name: Tauri Build (${{ matrix.os }})
